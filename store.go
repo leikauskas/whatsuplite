@@ -89,7 +89,7 @@ func openDB(path string) (*DB, error) {
 	} {
 		db.Exec(`ALTER TABLE chats ADD COLUMN ` + col)
 	}
-	for _, col := range []string{`quote_sender TEXT NOT NULL DEFAULT ''`, `expires_at INTEGER NOT NULL DEFAULT 0`} {
+	for _, col := range []string{`quote_sender TEXT NOT NULL DEFAULT ''`, `expires_at INTEGER NOT NULL DEFAULT 0`, `starred INTEGER NOT NULL DEFAULT 0`} {
 		db.Exec(`ALTER TABLE messages ADD COLUMN ` + col)
 	}
 	return &DB{DB: db}, nil
@@ -121,6 +121,8 @@ type Msg struct {
 	Status     int                `json:"status"`
 	Edited     bool               `json:"edited,omitempty"`
 	Deleted    bool               `json:"deleted,omitempty"`
+	Starred    bool               `json:"starred,omitempty"`
+	Forwarded  bool               `json:"forwarded,omitempty"`
 	Reactions  []Reaction         `json:"reactions,omitempty"`
 }
 
@@ -153,7 +155,7 @@ type Chat struct {
 	Admin      bool   `json:"admin,omitempty"`       // the user is an admin here
 }
 
-const msgCols = `chat,id,sender,from_me,ts,kind,text,file_name,mime,w,h,thumb,raw,quote_id,quote_text,status,edited,deleted,quote_sender,expires_at`
+const msgCols = `chat,id,sender,from_me,ts,kind,text,file_name,mime,w,h,thumb,raw,quote_id,quote_text,status,edited,deleted,quote_sender,expires_at,starred`
 
 // selCols is what scanMsg reads: the stored columns plus rowid, the arrival order.
 const selCols = `rowid,` + msgCols
@@ -161,16 +163,16 @@ const selCols = `rowid,` + msgCols
 func scanMsg(row interface{ Scan(...any) error }) (*Msg, error) {
 	m := &Msg{}
 	err := row.Scan(&m.Seq, &m.Chat, &m.ID, &m.Sender, &m.FromMe, &m.TS, &m.Kind, &m.Text, &m.FileName, &m.Mime,
-		&m.W, &m.H, &m.Thumb, &m.Raw, &m.QuoteID, &m.QuoteText, &m.Status, &m.Edited, &m.Deleted, &m.QuoteFrom, &m.ExpiresAt)
+		&m.W, &m.H, &m.Thumb, &m.Raw, &m.QuoteID, &m.QuoteText, &m.Status, &m.Edited, &m.Deleted, &m.QuoteFrom, &m.ExpiresAt, &m.Starred)
 	return m, err
 }
 
 func (d *DB) InsertMsg(m *Msg) (bool, error) {
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
-	res, err := d.Exec(`INSERT OR IGNORE INTO messages (`+msgCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := d.Exec(`INSERT OR IGNORE INTO messages (`+msgCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		m.Chat, m.ID, m.Sender, m.FromMe, m.TS, m.Kind, m.Text, m.FileName, m.Mime, m.W, m.H,
-		m.Thumb, m.Raw, m.QuoteID, m.QuoteText, m.Status, m.Edited, m.Deleted, m.QuoteFrom, m.ExpiresAt)
+		m.Thumb, m.Raw, m.QuoteID, m.QuoteText, m.Status, m.Edited, m.Deleted, m.QuoteFrom, m.ExpiresAt, m.Starred)
 	if err != nil {
 		return false, err
 	}
@@ -571,4 +573,72 @@ func (d *DB) AllNames() (map[string]string, error) {
 		out[j] = n
 	}
 	return out, nil
+}
+
+// RemoveMsg drops a message the user deleted for themselves.
+func (d *DB) RemoveMsg(chat, id string) error {
+	d.wmu.Lock()
+	defer d.wmu.Unlock()
+	d.Exec(`DELETE FROM reactions WHERE chat=? AND msg_id=?`, chat, id)
+	_, err := d.Exec(`DELETE FROM messages WHERE chat=? AND id=?`, chat, id)
+	return err
+}
+
+// ClearChat empties a chat but keeps it in the list; DeleteChat removes it too.
+func (d *DB) ClearChat(jid string) error {
+	d.wmu.Lock()
+	defer d.wmu.Unlock()
+	for _, q := range []string{`DELETE FROM reactions WHERE chat=?`, `DELETE FROM votes WHERE chat=?`,
+		`DELETE FROM readers WHERE chat=?`, `DELETE FROM messages WHERE chat=?`} {
+		if _, err := d.Exec(q, jid); err != nil {
+			return err
+		}
+	}
+	_, err := d.Exec(`UPDATE chats SET last_text='', unread=0 WHERE jid=?`, jid)
+	return err
+}
+
+func (d *DB) DeleteChat(jid string) error {
+	if err := d.ClearChat(jid); err != nil {
+		return err
+	}
+	d.wmu.Lock()
+	defer d.wmu.Unlock()
+	// A group stays known to the Communities view; only its place in the chat list goes.
+	_, err := d.Exec(`UPDATE chats SET last_ts=0, pinned=0, archived=0 WHERE jid=?`, jid)
+	return err
+}
+
+func (d *DB) SetStarred(chat, id string, on bool) (bool, error) {
+	d.wmu.Lock()
+	defer d.wmu.Unlock()
+	res, err := d.Exec(`UPDATE messages SET starred=? WHERE chat=? AND id=? AND starred!=?`, on, chat, id, on)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+func (d *DB) StarredMsgs(limit int) ([]*Msg, error) {
+	rows, err := d.Query(`SELECT `+selCols+` FROM messages WHERE starred=1 AND deleted=0 ORDER BY ts DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Msg
+	for rows.Next() {
+		m, err := scanMsg(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// LastMsg is the newest real message in a chat, which archive, read and delete patches point at.
+func (d *DB) LastMsg(chat string) (*Msg, error) {
+	return scanMsg(d.QueryRow(`SELECT `+selCols+` FROM messages WHERE chat=? AND kind != 'system'
+		ORDER BY ts DESC, rowid DESC LIMIT 1`, chat))
 }

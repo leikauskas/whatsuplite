@@ -68,6 +68,9 @@ func (a *App) setState(state, qr string) {
 }
 
 func (a *App) onEvent(raw any) {
+	if a.onSyncedAction(raw) {
+		return
+	}
 	switch evt := raw.(type) {
 	case *events.Message:
 		a.handleMessage(evt, true)
@@ -334,6 +337,13 @@ func (a *App) decorate(m *Msg) {
 		}
 	}
 	m.Mentions = a.mentionNames(m.Raw)
+	if len(m.Raw) > 0 {
+		var msg waE2E.Message
+		if proto.Unmarshal(m.Raw, &msg) == nil {
+			_, _, ci := describe(&msg)
+			m.Forwarded = ci.GetIsForwarded()
+		}
+	}
 	if m.QuoteFrom != "" {
 		if j, err := types.ParseJID(m.QuoteFrom); err == nil {
 			j = a.toPN(j.ToNonAD())

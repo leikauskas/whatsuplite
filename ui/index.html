@@ -73,7 +73,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #head { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
 #head .av { width: 38px; height: 38px; font-size: 14px; }
 #head .title { font-weight: 600; font-size: 15px; }
-#msgs { flex: 1; overflow-y: auto; padding: 14px 6% 8px; display: flex; flex-direction: column; }
+#msgs { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 14px 6% 8px; display: flex; flex-direction: column; }
 .day { align-self: center; margin: 12px 0 6px; padding: 3px 10px; border-radius: 6px; background: var(--panel); color: var(--muted); font-size: 12px; border: 1px solid var(--line); }
 .row { display: flex; margin: 1px 0; position: relative; }
 .row.me { justify-content: flex-end; }
@@ -118,12 +118,72 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .doc .ic { font-size: 22px; }
 .reacts { position: absolute; bottom: -12px; right: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 .row.has-r { margin-bottom: 14px; }
-.tools { position: absolute; top: 2px; display: none; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px; z-index: 2; }
-.row:not(.me) .tools { left: calc(min(560px, 75%) + 6px); }
-.row.me .tools { right: calc(min(560px, 75%) + 6px); }
-.row:hover .tools { display: flex; }
-.tools button { padding: 2px 5px; border-radius: 5px; font-size: 13px; }
-.tools button:hover { background: var(--hover); }
+/* The hover tools sit beside the bubble itself, inside the list's width; placed against the row they could
+   stick out, bring up a horizontal scrollbar, shift the list and make the hover flicker on and off. */
+.tools { position: absolute; top: 0; display: flex; gap: 1px; visibility: hidden; z-index: 2; }
+.row:not(.me) .tools { left: calc(100% + 4px); }
+.row.me .tools { right: calc(100% + 4px); flex-direction: row-reverse; }
+.row:hover .tools, .row.menu-open .tools { visibility: visible; }
+.tools button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); }
+.tools button:hover { background: var(--hover); color: var(--text); }
+.b .fwd { font-size: 12px; font-style: italic; color: var(--muted); margin-bottom: 1px; display: flex; align-items: center; gap: 4px; }
+.b .meta .star { color: var(--muted); margin-right: 3px; }
+.menu { position: fixed; min-width: 200px; max-width: 280px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.22); z-index: 50; animation: pop .1s ease-out; }
+.menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; border-radius: 6px; text-align: left; font-size: 13.5px; }
+.menu button svg { flex: none; color: var(--muted); }
+.menu button .k { margin-left: auto; padding-left: 16px; color: var(--muted); font-size: 12px; }
+.menu button.on, .menu button:focus { background: var(--hover); outline: none; }
+.menu button.danger, .menu button.danger svg { color: #e5484d; }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+.menu .strip { display: flex; gap: 2px; padding: 2px; }
+.menu .strip button { width: 36px; height: 36px; padding: 0; justify-content: center; font-size: 21px; border-radius: 50%; }
+.menu .strip button.mine { background: var(--accent-soft); }
+@keyframes pop { from { opacity: 0; transform: scale(.97); } }
+.dlg { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.35); z-index: 45; }
+.dlg .panel { width: 380px; max-width: calc(100vw - 32px); max-height: 80vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 34px rgba(0,0,0,.3); padding: 18px 18px 14px; animation: pop .1s ease-out; }
+.dlg h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.dlg p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.dlg .acts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 8px; }
+.dlg .acts.row2 { flex-direction: row; justify-content: flex-end; }
+.dlg .acts button { padding: 6px 14px; border-radius: 8px; color: var(--accent); }
+.dlg .acts button:hover { background: var(--hover); }
+.dlg .acts button.primary { background: var(--accent); color: #fff; }
+.dlg .acts button:disabled { opacity: .5; cursor: default; }
+.dlg input.q { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; outline: none; margin-bottom: 8px; }
+.dlg input.q:focus { border-color: var(--accent); }
+.dlg .picks { overflow-y: auto; min-height: 120px; margin: 0 -8px; }
+.dlg .pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: 8px; text-align: left; }
+.dlg .pick:hover { background: var(--hover); }
+.dlg .pick .av { width: 32px; height: 32px; font-size: 12px; grid-row: auto; flex: none; }
+.dlg .pick .ck { margin-left: auto; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--muted); display: grid; place-items: center; color: #fff; font-size: 11px; }
+.dlg .pick.on .ck { background: var(--accent); border-color: var(--accent); }
+.dlg .chosen { font-size: 12.5px; color: var(--muted); padding-top: 8px; border-top: 1px solid var(--line); margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: #2b2f35; color: #fff; font-size: 13px; z-index: 60; display: none; max-width: 80vw; }
+#toast.on { display: block; animation: pop .1s ease-out; }
+#head .hclick { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; cursor: pointer; }
+#head .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#info { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; max-width: 100%; background: var(--panel); border-left: 1px solid var(--line); z-index: 8; display: flex; flex-direction: column; }
+#info .ih { height: 60px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--line); font-weight: 600; }
+#info .body { overflow-y: auto; flex: 1; }
+#info .top { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 22px 18px 16px; text-align: center; border-bottom: 1px solid var(--line); }
+#info .top .av { width: 96px; height: 96px; font-size: 34px; grid-row: auto; margin-bottom: 8px; }
+#info .top .nm { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+#info .top .sb { color: var(--muted); font-size: 13px; }
+#info .sec { padding: 12px 18px; border-bottom: 1px solid var(--line); }
+#info .sec .lb { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+#info .sec .tx { white-space: pre-wrap; overflow-wrap: anywhere; }
+#info .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 11px 18px; text-align: left; border-bottom: 1px solid var(--line); }
+#info .opt:hover { background: var(--hover); }
+#info .opt small { color: var(--muted); }
+#info .opt.danger { color: #e5484d; }
+#info .mem { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 18px; text-align: left; }
+#info .mem:hover { background: var(--hover); }
+#info .mem .av { width: 34px; height: 34px; font-size: 12px; grid-row: auto; flex: none; }
+#info .mem .mn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#info .mem small { color: var(--accent); font-size: 11.5px; border: 1px solid var(--accent-soft); border-radius: 4px; padding: 0 4px; }
+@media (min-width: 1000px) { #main.info-open > #head, #main.info-open > #msgs, #main.info-open > #compose { margin-right: 340px; } }
+#info .loading { padding: 24px; text-align: center; color: var(--muted); }
+#replybar .rl { color: var(--accent); font-weight: 600; flex: none; }
 #approvals { position: fixed; right: 16px; bottom: 84px; display: flex; flex-direction: column; gap: 10px; z-index: 40; width: 380px; max-width: calc(100vw - 32px); }
 .appr { background: var(--panel); border: 2px solid var(--accent); border-radius: 12px; box-shadow: 0 10px 34px rgba(0,0,0,.3); padding: 12px 14px; }
 .appr .ah { font-size: 13px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
@@ -210,17 +270,18 @@ a { color: var(--accent); }
 <div id="app">
   <aside id="side">
     <div id="sidetop"><input id="search" placeholder="Search" autocomplete="off"><button id="newchat-btn" title="New chat"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
-    <div id="tabs"><button data-f="all" class="on">All</button><button data-f="unread">Unread</button><button data-f="groups">Groups</button><button data-f="communities">Communities</button><button data-f="archived">Archived</button></div>
+    <div id="tabs"><button data-f="all" class="on">All</button><button data-f="unread">Unread</button><button data-f="groups">Groups</button><button data-f="communities">Communities</button><button data-f="archived">Archived</button><button data-f="starred">Starred</button></div>
     <div id="list"></div>
   </aside>
   <main id="main">
     <div id="empty">Pick a chat</div>
-    <header id="head" hidden><div class="av"></div><div class="htext"><div class="title"></div><div class="sub"></div></div></header>
+    <header id="head" hidden><div class="hclick" title="Chat info"><div class="av"></div><div class="htext"><div class="title"></div><div class="sub"></div></div></div><button class="iconbtn" id="headmenu" title="Menu"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></button></header>
     <div id="msgs" hidden></div>
     <footer id="compose" hidden>
       <div id="replybar"><div class="rq"></div><button id="replyx" title="Cancel">✕</button></div>
       <div id="tray"></div>
       <div id="composer">
+        <button class="iconbtn" id="emoji" title="Emoji"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button>
         <button class="iconbtn" id="attach" title="Attach"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></svg></button>
         <textarea id="input" rows="1" placeholder="Message"></textarea>
         <button class="iconbtn" id="send" title="Send">➤</button>
@@ -229,11 +290,13 @@ a { color: var(--accent); }
       <input type="file" id="file" hidden multiple>
     </footer>
     <div id="drop">Drop to attach</div>
+    <aside id="info" hidden></aside>
   </main>
 </div>
 <div id="overlay"><div class="card" id="card"></div></div>
 <div id="lightbox"><img alt=""></div>
 <div id="approvals"></div>
+<div id="toast"></div>
 <script src="/emoji.js"></script>
 <script>
 const T = new URLSearchParams(location.search).get('t');
@@ -339,6 +402,7 @@ const chatRow = (c, extra = '', sub = '') => `
 function renderChats() {
   const q = $('#search').value.trim().toLowerCase();
   if (filter === 'communities') return renderCommunities(q);
+  if (filter === 'starred') return renderStarred(q);
   const list = chats.filter(c => {
     if (!c.last_ts) return false;
     if (filter === 'archived') { if (!c.archived) return false; } else if (c.archived) return false;
@@ -435,6 +499,7 @@ $('#list').addEventListener('click', e => {
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   filter = b.dataset.f;
+  if (filter === 'starred') starred = null;
   document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
   renderChats();
 });
@@ -444,7 +509,8 @@ $('#tabs').addEventListener('click', e => {
 const drafts = new Map();
 async function openChat(jid, name) {
   const c = chats.find(x => x.jid === jid) || { jid, name: name || jid };
-  if (current) { drafts.set(current.jid, input.value); stopTyping(current.jid); }
+  if (current) { drafts.set(current.jid, editing ? editStash : input.value); stopTyping(current.jid); }
+  editing = null; editStash = ''; closeInfo();
   input.value = drafts.get(jid) || ''; grow();
   current = c;
   applyComposer(c);
@@ -569,7 +635,7 @@ function bodyHTML(m) {
 }
 
 function metaHTML(m) {
-  let t = (m.edited ? 'edited · ' : '') + fmtTime(m.ts);
+  let t = (m.starred ? `<span class="star" title="Starred">★</span>` : '') + (m.edited ? 'edited · ' : '') + fmtTime(m.ts);
   if (m.from_me) t += ` <span class="tick${m.status >= 2 ? ' read' : ''}">${m.status >= 1 ? '✓✓' : '✓'}</span>`;
   return `<span class="meta">${t}</span>`;
 }
@@ -584,8 +650,9 @@ function rowEl(m, prev) {
   const showWho = current?.group && !m.from_me && (!prev || prev.sender !== m.sender || prev.from_me);
   const who = showWho ? `<div class="who" style="color:${colorFor(m.sender)}">${esc((m.sender_name || '').replace(/^~/, ''))}</div>` : '';
   const reacts = m.reactions?.length ? `<div class="reacts">${m.reactions.map(r => esc(r.emoji) + (r.count > 1 ? r.count : '')).join(' ')}</div>` : '';
-  row.innerHTML = `<div class="b">${who}${bodyHTML(m)}${reacts}</div>
-    <div class="tools"><button data-a="reply" title="Reply">↩</button>${QUICK.map(e => `<button data-a="react" data-e="${e}">${e}</button>`).join('')}<button data-a="more" title="More reactions">＋</button></div>`;
+  const fwd = m.forwarded && !m.deleted ? `<div class="fwd">${ICON.forward}Forwarded</div>` : '';
+  const tools = `<div class="tools">${m.deleted ? '' : `<button data-a="reactbar" title="React">${ICON.smile}</button><button data-a="reply" title="Reply">${ICON.reply}</button>`}<button data-a="menu" title="More (or right-click)">${ICON.chev}</button></div>`;
+  row.innerHTML = `<div class="b">${who}${fwd}${bodyHTML(m)}${reacts}${tools}</div>`;
   return row;
 }
 
@@ -667,26 +734,27 @@ $('#msgs').addEventListener('scroll', () => person.classList.remove('on'));
 $('#msgs').addEventListener('click', e => {
   const t = e.target;
   const row = t.closest('.row'); const m = row && byId.get(row.dataset.id);
+  const b = t.closest('button[data-a]');
+  if (b && m) {
+    if (b.dataset.a === 'reply') startReply(m);
+    if (b.dataset.a === 'reactbar') openReactBar(m, b);
+    if (b.dataset.a === 'menu') openMsgMenu(m, { anchor: b });
+    return;
+  }
   const mt = t.closest('.mention');
   if (mt && m?.mentions?.[mt.dataset.u]) { showPerson(m.mentions[mt.dataset.u], mt); return; }
   if (t.dataset.full) { $('#lightbox img').src = t.src; $('#lightbox').classList.add('on'); return; }
-  if (t.closest('[data-reveal]') && m) { post('/api/reveal', { chat: m.chat, id: m.id }).catch(err => alert("Couldn't show it: " + err.message)); return; }
+  if (t.closest('[data-reveal]') && m) { post('/api/reveal', { chat: m.chat, id: m.id }).catch(err => toast("Couldn't show it: " + err.message)); return; }
   const v = t.closest('[data-vote]');
   if (v && m) {
     // One choice per poll here; choosing your current answer again takes the vote back.
     const options = m.poll?.find(o => o.mine)?.name === v.dataset.vote ? [] : [v.dataset.vote];
-    post('/api/vote', { chat: m.chat, id: m.id, options }).catch(err => alert('Vote not sent: ' + err.message));
+    post('/api/vote', { chat: m.chat, id: m.id, options }).catch(err => toast('Vote not sent: ' + err.message));
     return;
   }
-  if (t.closest('[data-open]') && m) { post('/api/open', { chat: m.chat, id: m.id }).catch(err => alert('Could not open: ' + err.message)); return; }
+  if (t.closest('[data-open]') && m) { post('/api/open', { chat: m.chat, id: m.id }).catch(err => toast('Could not open: ' + err.message)); return; }
   const q = t.closest('[data-q]');
-  if (q) { const el = $('#msgs').querySelector(`.row[data-id="${CSS.escape(q.dataset.q)}"]`); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
-  const b = t.closest('.tools button');
-  if (b && m) {
-    if (b.dataset.a === 'reply') { reply = m; renderReply(); $('#input').focus(); }
-    if (b.dataset.a === 'react') react(m, b.dataset.e);
-    if (b.dataset.a === 'more') openPicker(m, b);
-  }
+  if (q) { const el = $('#msgs').querySelector(`.row[data-id="${CSS.escape(q.dataset.q)}"]`); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 });
 $('#lightbox').addEventListener('click', () => $('#lightbox').classList.remove('on'));
 
@@ -697,21 +765,21 @@ function react(m, emoji) {
   if (!mine && emoji) {
     try { const r = [emoji, ...JSON.parse(localStorage.getItem('whatsuplite.recent') || '[]').filter(e => e !== emoji)].slice(0, 8); localStorage.setItem('whatsuplite.recent', JSON.stringify(r)); } catch {}
   }
-  post('/api/react', { chat: m.chat, id: m.id, emoji: mine ? '' : emoji }).catch(err => alert(err.message));
+  post('/api/react', { chat: m.chat, id: m.id, emoji: mine ? '' : emoji }).catch(err => toast(err.message));
 }
 
 const picker = document.createElement('div');
 picker.id = 'picker';
 document.body.appendChild(picker);
-let pickFor = null;
+let onPick = null;
 
-function openPicker(m, anchor) {
-  pickFor = m;
+// The emoji picker serves reactions and the message box; onPick gets the emoji, or '' for "Remove".
+function openPicker(anchor, pick, mine) {
+  onPick = pick;
   let recent = [];
   try { recent = JSON.parse(localStorage.getItem('whatsuplite.recent') || '[]'); } catch {}
-  const mine = m.reactions?.find(r => r.mine);
   picker.innerHTML = `<input id="pickq" placeholder="Search, or Win + . for any emoji" autocomplete="off">
-    ${mine ? `<button class="rm" data-e="">Remove ${esc(mine.emoji)}</button>` : ''}
+    ${mine ? `<button class="rm" data-e="">Remove ${esc(mine)}</button>` : ''}
     <div id="pickgrid"></div>`;
   const draw = q => {
     q = q.trim().toLowerCase();
@@ -729,16 +797,16 @@ function openPicker(m, anchor) {
   q.addEventListener('input', () => {
     // Anything typed through the Windows emoji panel is used straight away.
     const g = [...new Intl.Segmenter().segment(q.value)].map(s => s.segment).find(s => /\p{Extended_Pictographic}/u.test(s));
-    if (g) { closePicker(); react(m, g); } else draw(q.value);
+    if (g) { const f = onPick; closePicker(); f(g); } else draw(q.value);
   });
   q.focus();
 }
-function closePicker() { picker.classList.remove('on'); pickFor = null; }
+function closePicker() { picker.classList.remove('on'); onPick = null; }
 picker.addEventListener('click', e => {
   const b = e.target.closest('button[data-e]');
-  if (b && pickFor) { const m = pickFor; closePicker(); b.dataset.e ? react(m, b.dataset.e) : post('/api/react', { chat: m.chat, id: m.id, emoji: '' }).catch(err => alert(err.message)); }
+  if (b && onPick) { const f = onPick; closePicker(); f(b.dataset.e); }
 });
-document.addEventListener('mousedown', e => { if (picker.classList.contains('on') && !picker.contains(e.target) && !e.target.closest('[data-a="more"]')) closePicker(); });
+document.addEventListener('mousedown', e => { if (picker.classList.contains('on') && !picker.contains(e.target) && !e.target.closest('#emoji')) closePicker(); });
 
 // The server already asked the phone for expired files, so a failure here is usually the phone being offline
 // or no longer having the file. Say so, and let the user try again.
@@ -772,10 +840,33 @@ document.addEventListener('click', e => {
 
 // ---- composing
 function renderReply() {
-  $('#replybar').classList.toggle('on', !!reply);
-  if (reply) $('#replybar .rq').textContent = (reply.from_me ? 'You' : (reply.sender_name || current?.name || '').replace(/^~/, '')) + ': ' + (reply.text || reply.file_name || reply.kind);
+  $('#replybar').classList.toggle('on', !!(reply || editing));
+  if (editing) $('#replybar .rq').innerHTML = `<span class="rl">Editing</span> ${esc(editing.text)}`;
+  else if (reply) $('#replybar .rq').textContent = (reply.from_me ? 'You' : (reply.sender_name || current?.name || '').replace(/^~/, '')) + ': ' + (reply.text || reply.file_name || reply.kind);
 }
-$('#replyx').onclick = () => { reply = null; renderReply(); };
+$('#replyx').onclick = () => { if (editing) stopEdit(); reply = null; renderReply(); };
+function startReply(m) { if (editing) stopEdit(); reply = m; renderReply(); input.focus(); }
+
+// Editing reuses the message box: the text goes in, Enter saves, Escape puts back what was being typed.
+let editing = null, editStash = '';
+const EDIT_WINDOW = 20 * 60;
+const canEdit = m => m.from_me && m.kind === 'text' && !m.deleted && now() - m.ts < EDIT_WINDOW;
+function startEdit(m) {
+  if (!editing) editStash = input.value;
+  editing = m; reply = null;
+  input.value = m.text; grow(); renderReply();
+  input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+}
+function stopEdit() {
+  editing = null; input.value = editStash; editStash = ''; grow(); renderReply();
+}
+async function saveEdit() {
+  const m = editing, text = input.value;
+  if (!text.trim() || text === m.text) return stopEdit();
+  stopEdit();
+  try { await post('/api/edit', { chat: m.chat, id: m.id, text }); }
+  catch (err) { toast('Not edited: ' + err.message); }
+}
 
 // An agent's draft lands in the message box; nothing is sent until the user presses Enter.
 async function applyDraft(d) {
@@ -790,9 +881,15 @@ const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(
 input.addEventListener('input', () => { grow(); typed(); });
 input.addEventListener('keydown', e => {
   if (mentionKey(e)) return;
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); editing ? saveEdit() : send(); }
+  // Up in an empty box edits your last message, as in WhatsApp on the desktop.
+  if (e.key === 'ArrowUp' && !input.value && !editing && !pending.length) {
+    const m = [...msgs].reverse().find(x => x.from_me && x.kind !== 'system');
+    if (m && canEdit(m)) { e.preventDefault(); startEdit(m); }
+  }
   if (e.key === 'Escape') {
-    if (reply) { reply = null; renderReply(); }
+    if (editing) stopEdit();
+    else if (reply) { reply = null; renderReply(); }
     else if (pending.length) { pending = []; renderTray(); }
   }
 });
@@ -896,7 +993,7 @@ async function send() {
   const quote = reply?.id || '';
   input.value = ''; grow(); reply = null; renderReply();
   try { await post('/api/send', { chat: current.jid, text, quote }); }
-  catch (err) { input.value = text; grow(); alert('Not sent: ' + err.message); }
+  catch (err) { input.value = text; grow(); toast('Not sent: ' + err.message); }
 }
 
 // The size, length and first frame of a video, which the receiving phone shows before it downloads.
@@ -930,7 +1027,7 @@ async function sendFiles(files) {
     if (i === 0) { fd.append('caption', caption); fd.append('quote', quote); }
     if (f.type === 'video/mp4') for (const [k, val] of Object.entries(await videoMeta(f))) fd.append(k, val);
     try { await api('/api/upload', { method: 'POST', body: fd }); }
-    catch (err) { alert(`Not sent (${f.name}): ${err.message}`); }
+    catch (err) { toast(`Not sent (${f.name}): ${err.message}`); }
   }
 }
 $('#attach').onclick = () => $('#file').click();
@@ -982,6 +1079,394 @@ nc.addEventListener('click', async e => {
   openChat(b.dataset.jid, b.dataset.name);
 });
 $('#newchat-btn').onclick = openNewChat;
+
+// ---- menus and dialogs
+const svg = (d, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = {
+  chev: svg('<path d="M6 9l6 6 6-6"/>', 16),
+  smile: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>', 17),
+  reply: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/>', 17),
+  forward: svg('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v4"/>', 13),
+  fwd: svg('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0-6 6v4"/>'),
+  copy: svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'),
+  star: svg('<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>'),
+  edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>'),
+  trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  folder: svg('<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  chat: svg('<path d="M4 5h16v11H8l-4 4z"/>'),
+  pin: svg('<path d="M15 4l5 5-3 1-3 3 1 5-2 2-4-4-5 5M8 12l-4-4 2-2 5 1 3-3 1-3"/>'),
+  mute: svg('<path d="M11 5L6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/>'),
+  bell: svg('<path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'),
+  archive: svg('<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>'),
+  unread: svg('<circle cx="12" cy="12" r="4" fill="currentColor"/>'),
+  read: svg('<path d="M5 12l4 4 10-10"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+};
+
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('on'), 3500);
+}
+
+// One menu at a time. It opens at the pointer or under its button, flips to stay on screen,
+// and grows out of the corner it opened from.
+let menuEl = null, menuDone = null, menuAnchor = null, menuClosedAt = 0, menuClosedBy = null;
+function openMenu(items, { x, y, anchor, onClose } = {}) {
+  if (anchor && anchor === menuClosedBy && performance.now() - menuClosedAt < 400) { menuClosedBy = null; return; } // a second click on the button closes it
+  closeMenu();
+  const el = document.createElement('div');
+  el.className = 'menu'; el.setAttribute('role', 'menu');
+  let last = null;
+  for (const it of items) {
+    if (!it || (it === '-' && (!last || last === '-'))) continue;
+    if (it === '-') { el.append(document.createElement('hr')); last = it; continue; }
+    if (it.strip) { el.append(reactStrip(it.strip, anchor)); last = it; continue; }
+    const b = document.createElement('button');
+    b.setAttribute('role', 'menuitem');
+    if (it.danger) b.className = 'danger';
+    b.innerHTML = (ICON[it.icon] || '') + `<span>${esc(it.label)}</span>` + (it.key ? `<span class="k">${esc(it.key)}</span>` : '');
+    b.onclick = () => { closeMenu(); it.act(); };
+    el.append(b); last = it;
+  }
+  if (el.lastElementChild?.tagName === 'HR') el.lastElementChild.remove();
+  document.body.append(el);
+  const w = el.offsetWidth, h = el.offsetHeight;
+  let left = x, top = y, fromRight = false, fromBottom = false;
+  if (anchor) { const r = anchor.getBoundingClientRect(); left = r.left; top = r.bottom + 4; if (left + w > innerWidth - 8) { left = r.right - w; fromRight = true; } if (top + h > innerHeight - 8) { top = r.top - h - 4; fromBottom = true; } }
+  else { if (left + w > innerWidth - 8) { left -= w; fromRight = true; } if (top + h > innerHeight - 8) { top -= h; fromBottom = true; } }
+  el.style.left = Math.max(8, left) + 'px'; el.style.top = Math.max(8, top) + 'px';
+  el.style.transformOrigin = `${fromRight ? 'right' : 'left'} ${fromBottom ? 'bottom' : 'top'}`;
+  el.addEventListener('keydown', e => {
+    const list = [...el.querySelectorAll('button')], i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus(); }
+  });
+  menuEl = el; menuDone = onClose; menuAnchor = anchor;
+  if (!anchor) el.querySelector('button[role=menuitem]')?.focus({ preventScroll: true });
+}
+function closeMenu() {
+  if (!menuEl) return;
+  menuEl.remove(); menuEl = null;
+  menuClosedAt = performance.now(); menuClosedBy = menuAnchor; menuAnchor = null;
+  const f = menuDone; menuDone = null; f?.();
+}
+document.addEventListener('mousedown', e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }, true);
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
+$('#msgs').addEventListener('scroll', closeMenu);
+$('#list').addEventListener('scroll', closeMenu);
+
+// dialog shows a question with its choices stacked on the right, as WhatsApp does.
+let dlgClose = null;
+function dialog({ title, text = '', body, buttons, row }) {
+  dlgClose?.();
+  const d = document.createElement('div');
+  d.className = 'dlg';
+  d.innerHTML = `<div class="panel" role="dialog"><h3></h3>${text ? '<p></p>' : ''}<div class="acts${row ? ' row2' : ''}"></div></div>`;
+  d.querySelector('h3').textContent = title;
+  if (text) d.querySelector('p').textContent = text;
+  if (body) d.querySelector('.acts').before(body);
+  const close = () => { d.remove(); if (dlgClose === close) dlgClose = null; };
+  for (const bt of buttons.filter(Boolean)) {
+    const b = document.createElement('button');
+    b.textContent = bt.label;
+    if (bt.primary) b.className = 'primary';
+    if (bt.id) b.dataset.id = bt.id;
+    b.onclick = () => { if (bt.keep) return bt.act(b); close(); bt.act?.(); };
+    d.querySelector('.acts').append(b);
+  }
+  d.addEventListener('mousedown', e => { if (e.target === d) close(); });
+  document.body.append(d);
+  dlgClose = close;
+  (d.querySelector('input') || d.querySelector('.acts button'))?.focus();
+  return { el: d, close };
+}
+
+// ---- message actions
+const MEDIA = new Set(['image', 'video', 'gif', 'voice', 'audio', 'document', 'sticker']);
+const FORWARDABLE = new Set([...MEDIA, 'text', 'location', 'contact']);
+const senderName = m => (m.sender_name || '').replace(/^~/, '') || m.sender.split('@')[0];
+const plainText = m => (m.text || '').replace(/@(\d+)/g, (t, n) => m.mentions?.[n] ? '@' + m.mentions[n].name : t);
+
+function reactStrip(m, anchor) {
+  const s = document.createElement('div');
+  s.className = 'strip';
+  const mine = m.reactions?.find(r => r.mine)?.emoji;
+  s.innerHTML = QUICK.map(e => `<button data-e="${e}" class="${e === mine ? 'mine' : ''}">${e}</button>`).join('') + `<button data-more="1" title="More reactions">${svg('<path d="M12 5v14M5 12h14"/>', 18)}</button>`;
+  s.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const bubble = $('#msgs').querySelector(`.row[data-id="${CSS.escape(m.id)}"] .b`) || anchor;
+    closeMenu();
+    if (b.dataset.more) openPicker(bubble, em => react(m, em), mine);
+    else react(m, b.dataset.e);
+  };
+  return s;
+}
+
+function rowOf(m) { return $('#msgs').querySelector(`.row[data-id="${CSS.escape(m.id)}"]`); }
+function openReactBar(m, anchor) {
+  const row = rowOf(m); row?.classList.add('menu-open');
+  openMenu([{ strip: m }], { anchor, onClose: () => row?.classList.remove('menu-open') });
+}
+
+function openMsgMenu(m, pos) {
+  const row = rowOf(m);
+  const s = getSelection(), sel = String(s).trim(), selHere = sel && row?.contains(s.anchorNode);
+  const items = m.deleted ? [{ icon: 'trash', label: 'Delete for me', danger: true, act: () => deleteMsg(m, false) }] : [
+    { strip: m }, '-',
+    { icon: 'reply', label: 'Reply', act: () => startReply(m) },
+    (selHere || m.text) && m.kind !== 'poll' && { icon: 'copy', label: selHere ? 'Copy selection' : 'Copy', act: () => copyText(selHere ? sel : plainText(m)) },
+    m.kind === 'image' && { icon: 'copy', label: 'Copy image', act: () => copyImage(m) },
+    FORWARDABLE.has(m.kind) && { icon: 'fwd', label: 'Forward…', act: () => openForward(m) },
+    { icon: 'star', label: m.starred ? 'Unstar' : 'Star', act: () => starMsg(m, !m.starred) },
+    canEdit(m) && { icon: 'edit', label: 'Edit', act: () => startEdit(m) },
+    MEDIA.has(m.kind) && { icon: 'folder', label: 'Show in folder', act: () => post('/api/reveal', { chat: m.chat, id: m.id }).catch(err => toast("Couldn't show it: " + err.message)) },
+    current?.group && !m.from_me && m.sender && { icon: 'chat', label: 'Message ' + senderName(m), act: () => openChat(m.sender, senderName(m)) },
+    '-',
+    { icon: 'trash', label: 'Delete…', danger: true, act: () => confirmDelete(m) },
+  ];
+  row?.classList.add('menu-open');
+  openMenu(items, { ...pos, onClose: () => row?.classList.remove('menu-open') });
+}
+$('#msgs').addEventListener('contextmenu', e => {
+  const row = e.target.closest('.row'), m = row && byId.get(row.dataset.id);
+  if (!m) return;
+  e.preventDefault();
+  openMsgMenu(m, { x: e.clientX, y: e.clientY });
+});
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select();
+    document.execCommand('copy'); t.remove();
+  }
+}
+async function copyImage(m) {
+  try {
+    const bmp = await createImageBitmap(await (await fetch(mediaURL(m))).blob());
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    c.getContext('2d').drawImage(bmp, 0, 0);
+    const png = await new Promise(r => c.toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    toast('Image copied');
+  } catch (err) { toast("Couldn't copy the image: " + err.message); }
+}
+
+let starred = null;
+async function starMsg(m, on) {
+  try { await post('/api/star', { chat: m.chat, id: m.id, on }); starred = null; if (filter === 'starred') renderChats(); }
+  catch (err) { toast((on ? 'Not starred: ' : 'Not unstarred: ') + err.message); }
+}
+
+function confirmDelete(m) {
+  const forAll = m.from_me ? now() - m.ts < 60 * 3600 : !!(current?.group && current.admin);
+  dialog({
+    title: 'Delete message?',
+    text: m.from_me || !forAll ? '' : `You're an admin here, so you can delete ${senderName(m)}'s message for everyone.`,
+    buttons: [
+      forAll && { label: 'Delete for everyone', act: () => deleteMsg(m, true) },
+      { label: 'Delete for me', act: () => deleteMsg(m, false) },
+      { label: 'Cancel' },
+    ],
+  });
+}
+async function deleteMsg(m, everyone) {
+  try { await post('/api/delete', { chat: m.chat, id: m.id, everyone }); }
+  catch (err) { toast('Not deleted: ' + err.message); }
+}
+function dropMsg(id) {
+  if (!byId.has(id)) return;
+  byId.delete(id); msgs = msgs.filter(x => x.id !== id);
+  $('#msgs').querySelector(`.row[data-id="${CSS.escape(id)}"]`)?.remove();
+  if (reply?.id === id) { reply = null; renderReply(); }
+}
+
+// Forward: pick up to five chats, people you message most often first.
+function openForward(m) {
+  const chosen = new Map();
+  const body = document.createElement('div');
+  body.style.cssText = 'display:flex;flex-direction:column;min-height:0';
+  body.innerHTML = '<input class="q" placeholder="Search chats" autocomplete="off"><div class="picks"></div><div class="chosen" hidden></div>';
+  const q = body.querySelector('input'), picks = body.querySelector('.picks');
+  const canPost = c => c.last_ts && !(c.announce && !c.admin) && !c.is_parent;
+  const draw = () => {
+    const s = q.value.trim().toLowerCase();
+    const list = chats.filter(c => canPost(c) && (!s || c.name.toLowerCase().includes(s))).slice(0, 60);
+    picks.innerHTML = list.map(c => `<button class="pick${chosen.has(c.jid) ? ' on' : ''}" data-jid="${esc(c.jid)}"><div class="av" style="background:${colorFor(c.jid)}">${avatarHTML(c)}</div><span>${esc(c.name)}</span><span class="ck">${chosen.has(c.jid) ? '✓' : ''}</span></button>`).join('') || '<div class="none">No chats found</div>';
+  };
+  const update = () => {
+    const ch = body.querySelector('.chosen');
+    ch.hidden = !chosen.size; ch.textContent = [...chosen.values()].join(', ');
+    sendBtn.disabled = !chosen.size;
+  };
+  const toggle = jid => {
+    const c = chats.find(x => x.jid === jid); if (!c) return;
+    if (chosen.has(jid)) chosen.delete(jid);
+    else if (chosen.size >= 5) return toast('You can forward to up to 5 chats at once');
+    else chosen.set(jid, c.name);
+    draw(); update();
+  };
+  picks.onclick = e => { const b = e.target.closest('.pick'); if (b) toggle(b.dataset.jid); };
+  q.oninput = draw;
+  q.onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!q.value.trim() && chosen.size) return sendBtn.click();
+    const first = picks.querySelector('.pick'); if (first) { toggle(first.dataset.jid); q.value = ''; draw(); }
+  };
+  const d = dialog({
+    title: 'Forward to', body, row: true,
+    buttons: [{ label: 'Cancel' }, { label: 'Forward', primary: true, id: 'send', keep: true, act: async b => {
+      b.disabled = true;
+      try {
+        const r = await post('/api/forward', { chat: m.chat, id: m.id, to: [...chosen.keys()] });
+        d.close();
+        const failed = (r.failed || []).map(j => chosen.get(j) || j);
+        toast(failed.length ? `Not forwarded to ${failed.join(', ')}` : `Forwarded to ${[...chosen.values()].join(', ')}`);
+      } catch (err) { b.disabled = false; toast('Not forwarded: ' + err.message); }
+    } }],
+  });
+  const sendBtn = d.el.querySelector('[data-id="send"]');
+  draw(); update(); q.focus();
+}
+
+// ---- chat actions: the chat list's right-click menu and the chat header's menu
+function chatAction(c, action, seconds = 0) {
+  const local = { pin: { pinned: true }, unpin: { pinned: false }, archive: { archived: true, pinned: false }, unarchive: { archived: false },
+    read: { unread: 0 }, unread: { unread: Math.max(c.unread, 1) }, unmute: { muted_until: 0 },
+    mute: { muted_until: seconds ? now() + seconds : 8e15 } }[action];
+  if (local) { Object.assign(c, local); renderChats(); updateTitle(); }
+  return post('/api/chat-action', { chat: c.jid, action, seconds })
+    .catch(err => { toast("Couldn't change the chat: " + err.message); loadChats(); throw err; });
+}
+function chatMenu(c, inHeader) {
+  const pinned = chats.filter(x => x.pinned && !x.archived).length;
+  return [
+    inHeader && { icon: 'info', label: c.group ? 'Group info' : 'Contact info', act: openInfo },
+    !c.archived && { icon: 'pin', label: c.pinned ? 'Unpin chat' : 'Pin chat', act: () => !c.pinned && pinned >= 3 ? toast('You can only pin up to 3 chats') : chatAction(c, c.pinned ? 'unpin' : 'pin') },
+    { icon: isMuted(c) ? 'bell' : 'mute', label: isMuted(c) ? 'Unmute notifications' : 'Mute notifications…', act: () => isMuted(c) ? chatAction(c, 'unmute') : askMute(c) },
+    { icon: 'archive', label: c.archived ? 'Unarchive chat' : 'Archive chat', act: () => chatAction(c, c.archived ? 'unarchive' : 'archive') },
+    !inHeader && { icon: c.unread ? 'read' : 'unread', label: c.unread ? 'Mark as read' : 'Mark as unread', act: () => chatAction(c, c.unread ? 'read' : 'unread') },
+    '-',
+    { icon: 'trash', label: 'Delete chat…', danger: true, act: () => confirmDeleteChat(c) },
+  ];
+}
+$('#list').addEventListener('contextmenu', e => {
+  const el = e.target.closest('.chat'), c = el && chats.find(x => x.jid === el.dataset.jid);
+  if (!c) return;
+  e.preventDefault();
+  openMenu(chatMenu(c), { x: e.clientX, y: e.clientY });
+});
+$('#headmenu').onclick = () => current && openMenu(chatMenu(chats.find(x => x.jid === current.jid) || current, true), { anchor: $('#headmenu') });
+$('#head .hclick').onclick = () => $('#info').hidden ? openInfo() : closeInfo();
+
+function askMute(c) {
+  dialog({ title: `Mute ${c.name}?`, text: "You won't get notifications here. The chat still shows new messages.", buttons: [
+    { label: 'For 8 hours', act: () => chatAction(c, 'mute', 8 * 3600) },
+    { label: 'For 1 week', act: () => chatAction(c, 'mute', 7 * 86400) },
+    { label: 'Always', act: () => chatAction(c, 'mute', 0) },
+    { label: 'Cancel' },
+  ] });
+}
+function confirmDeleteChat(c) {
+  dialog({ title: `Delete chat with ${c.name}?`, text: 'Its messages go from this computer and from your phone.', buttons: [
+    { label: 'Delete chat', act: () => chatAction(c, 'delete').then(() => { chats = chats.filter(x => x.jid !== c.jid); if (current?.jid === c.jid) closeChat(); renderChats(); }, () => {}) },
+    { label: 'Cancel' },
+  ] });
+}
+function closeChat() {
+  if (current) drafts.set(current.jid, editing ? editStash : input.value);
+  current = null; editing = null; reply = null; msgs = []; byId = new Map();
+  closeInfo();
+  $('#empty').hidden = false; $('#head').hidden = true; $('#msgs').hidden = true; $('#compose').hidden = true;
+  sendView(); renderChats();
+}
+
+// ---- chat info: who someone is, or a group's description and members
+function closeInfo() { $('#info').hidden = true; $('#main').classList.remove('info-open'); }
+async function openInfo() {
+  if (!current) return;
+  const c = current, box = $('#info');
+  box.hidden = false; $('#main').classList.add('info-open');
+  box.innerHTML = `<div class="ih"><button class="iconbtn" data-x title="Close">${svg('<path d="M6 6l12 12M18 6L6 18"/>', 18)}</button>${c.group ? 'Group info' : 'Contact info'}</div><div class="body"><div class="loading">Loading…</div></div>`;
+  box.querySelector('[data-x]').onclick = closeInfo;
+  let info;
+  try { info = await api('/api/info?chat=' + encodeURIComponent(c.jid)); }
+  catch (err) { if (current?.jid === c.jid) box.querySelector('.body').innerHTML = `<div class="loading">${esc(err.message)}</div>`; return; }
+  if (current?.jid === c.jid && !box.hidden) renderInfo(c, info);
+}
+const TIMERS = [[0, 'Off'], [86400, '24 hours'], [7 * 86400, '7 days'], [90 * 86400, '90 days']];
+function renderInfo(c0, info) {
+  const c = chats.find(x => x.jid === c0.jid) || c0;
+  const body = $('#info .body');
+  const timer = TIMERS.find(([s]) => s === info.ephemeral)?.[1] || (info.ephemeral ? 'On' : 'Off');
+  let h = `<div class="top"><div class="av" style="background:${colorFor(c.jid)}">${avatarHTML(c)}</div><div class="nm">${esc(info.name || c.name)}</div>
+    <div class="sb">${info.group ? `Group · ${info.members.length} members` : esc(info.phone || '')}</div></div>`;
+  if (info.about) h += `<div class="sec"><div class="lb">About</div><div class="tx">${rich(info.about)}</div></div>`;
+  if (info.group && info.topic) h += `<div class="sec"><div class="lb">Description</div><div class="tx">${rich(info.topic)}</div></div>`;
+  if (info.group && info.created) h += `<div class="sec"><div class="lb">Created</div><div>${new Date(info.created * 1000).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}</div></div>`;
+  h += `<button class="opt" data-o="mute"><span>${isMuted(c) ? 'Unmute notifications' : 'Mute notifications'}</span><small>${isMuted(c) ? 'Muted' : ''}</small></button>`;
+  h += `<button class="opt" data-o="timer"><span>Disappearing messages</span><small>${timer}</small></button>`;
+  if (info.group) {
+    h += `<div class="sec"><div class="lb">${info.members.length} members</div></div>` + info.members.map(p => `
+      <button class="mem" data-jid="${esc(p.jid)}" data-name="${esc(p.name)}"${p.me ? ' disabled' : ''}><div class="av" style="background:${colorFor(p.jid)}">${avatarHTML(p)}</div>
+        <span class="mn">${esc(p.me ? 'You' : p.name)}${p.phone && p.phone !== p.name && !p.me ? ` <small style="color:var(--muted);border:0">${esc(p.phone)}</small>` : ''}</span>${p.admin ? '<small>Admin</small>' : ''}</button>`).join('');
+    if (info.member) h += `<button class="opt danger" data-o="leave">Exit group</button>`;
+  } else if (info.phone) {
+    h += `<button class="opt danger" data-o="block">${info.blocked ? 'Unblock' : 'Block'} ${esc(info.name)}</button>`;
+  }
+  h += `<button class="opt danger" data-o="delete">Delete chat</button>`;
+  body.innerHTML = h;
+  body.onclick = e => {
+    const mem = e.target.closest('.mem');
+    if (mem && !mem.disabled) return openChat(mem.dataset.jid, mem.dataset.name);
+    const o = e.target.closest('[data-o]')?.dataset.o;
+    if (o === 'mute') isMuted(c) ? chatAction(c, 'unmute').then(() => renderInfo(c, info), () => {}) : askMute(c);
+    if (o === 'timer') dialog({ title: 'Disappearing messages', text: 'New messages in this chat disappear after the time you pick.', buttons: [...TIMERS.map(([s, l]) => ({ label: l + (s === info.ephemeral ? ' ✓' : ''), act: async () => {
+      try { await post('/api/disappearing', { chat: c.jid, seconds: s }); info.ephemeral = s; renderInfo(c, info); }
+      catch (err) { toast("Couldn't change it: " + err.message); }
+    } })), { label: 'Cancel' }] });
+    if (o === 'leave') dialog({ title: `Exit ${info.name}?`, text: 'You stop getting messages from this group.', buttons: [{ label: 'Exit group', act: async () => {
+      try { await post('/api/leave', { chat: c.jid }); info.member = false; renderInfo(c, info); } catch (err) { toast("Couldn't exit: " + err.message); }
+    } }, { label: 'Cancel' }] });
+    if (o === 'block') dialog({ title: `${info.blocked ? 'Unblock' : 'Block'} ${info.name}?`, text: info.blocked ? 'They can message and call you again.' : "Blocked contacts can't message or call you.", buttons: [{ label: info.blocked ? 'Unblock' : 'Block', act: async () => {
+      try { await post('/api/block', { chat: c.jid, on: !info.blocked }); info.blocked = !info.blocked; renderInfo(c, info); } catch (err) { toast('Not changed: ' + err.message); }
+    } }, { label: 'Cancel' }] });
+    if (o === 'delete') confirmDeleteChat(c);
+  };
+}
+
+// ---- starred messages, listed like search results
+function renderStarred(q) {
+  if (!starred) {
+    $('#list').innerHTML = '<div class="none">Loading…</div>';
+    api('/api/starred').then(list => { starred = list; if (filter === 'starred') renderChats(); }, () => { starred = []; });
+    return;
+  }
+  const name = j => (chats.find(c => c.jid === j)?.name || j).replace(/^~/, '');
+  const list = starred.filter(m => !q || (m.text || m.file_name || '').toLowerCase().includes(q) || name(m.chat).toLowerCase().includes(q));
+  $('#list').innerHTML = list.length ? list.map(m => `
+    <div class="hit" data-chat="${esc(m.chat)}" data-id="${esc(m.id)}">
+      <div class="hn"><span>${esc(name(m.chat))}</span><span class="ctime">${fmtListTime(m.ts)}</span></div>
+      <div class="hs">${m.from_me ? 'You: ' : m.sender_name ? esc(m.sender_name.replace(/^~/, '')) + ': ' : ''}${q ? snippet(m.text || m.file_name || '', q) : esc((m.text || m.file_name || m.kind).slice(0, 140))}</div>
+    </div>`).join('') : `<div class="none">${q ? 'No starred messages found' : 'No starred messages. Right-click a message and pick Star to keep it here.'}</div>`;
+}
+
+// ---- emoji in the message box
+function rememberEmoji(e) {
+  try { const r = [e, ...JSON.parse(localStorage.getItem('whatsuplite.recent') || '[]').filter(x => x !== e)].slice(0, 8); localStorage.setItem('whatsuplite.recent', JSON.stringify(r)); } catch {}
+}
+$('#emoji').onclick = () => {
+  if (picker.classList.contains('on')) return closePicker();
+  const s = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? s;
+  openPicker($('#emoji'), em => {
+    if (!em) return;
+    rememberEmoji(em);
+    input.value = input.value.slice(0, s) + em + input.value.slice(end);
+    input.focus(); input.setSelectionRange(s + em.length, s + em.length); grow(); typed();
+  });
+};
 
 // ---- connection state
 // An agent asked to send a message: nothing goes out until the user presses Send here.
@@ -1053,7 +1538,13 @@ window.addEventListener('focus', () => setFocus(true));
 window.addEventListener('blur', () => setFocus(false));
 document.addEventListener('visibilitychange', () => setFocus(!document.hidden && document.hasFocus()));
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { $('#lightbox').classList.remove('on'); closePicker(); }
+  if (e.key === 'Escape') {
+    if (dlgClose) dlgClose();
+    else if (menuEl) closeMenu();
+    else if (picker.classList.contains('on')) closePicker();
+    else if ($('#lightbox').classList.contains('on')) $('#lightbox').classList.remove('on');
+    else if (!$('#info').hidden && document.activeElement !== input) closeInfo();
+  }
   if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('#search').focus(); $('#search').select(); }
 });
 
@@ -1069,6 +1560,8 @@ function connectEvents() {
     else if (ev.t === 'draft') applyDraft(ev);
     else if (ev.t === 'open') openChat(ev.chat);
     else if (ev.t === 'approval') showApproval(ev.proposal);
+    else if (ev.t === 'gone' && ev.chat === current?.jid) dropMsg(ev.id);
+    else if (ev.t === 'chat_gone' && ev.chat === current?.jid) closeChat();
     else if (ev.t === 'approval_done') document.querySelector(`.appr[data-id="${CSS.escape(ev.id)}"]`)?.remove();
     else if (ev.t === 'msg' && ev.chat === current?.jid) {
       upsertMsg(ev.msg);

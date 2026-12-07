@@ -104,6 +104,16 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/contacts", a.apiContacts)
 	mux.HandleFunc("POST /api/lookup", a.apiLookup)
 	mux.HandleFunc("POST /api/reveal", a.apiReveal)
+	mux.HandleFunc("POST /api/delete", a.apiDelete)
+	mux.HandleFunc("POST /api/edit", a.apiEdit)
+	mux.HandleFunc("POST /api/star", a.apiStar)
+	mux.HandleFunc("GET /api/starred", a.apiStarred)
+	mux.HandleFunc("POST /api/forward", a.apiForward)
+	mux.HandleFunc("POST /api/chat-action", a.apiChatAction)
+	mux.HandleFunc("GET /api/info", a.apiInfo)
+	mux.HandleFunc("POST /api/block", a.apiBlock)
+	mux.HandleFunc("POST /api/disappearing", a.apiDisappearing)
+	mux.HandleFunc("POST /api/leave", a.apiLeave)
 	return a.guard(mux)
 }
 
