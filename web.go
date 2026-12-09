@@ -114,6 +114,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/block", a.apiBlock)
 	mux.HandleFunc("POST /api/disappearing", a.apiDisappearing)
 	mux.HandleFunc("POST /api/leave", a.apiLeave)
+	mux.HandleFunc("POST /api/group-edit", a.apiGroupEdit)
+	mux.HandleFunc("POST /api/group-photo", a.apiGroupPhoto)
 	return a.guard(mux)
 }
 

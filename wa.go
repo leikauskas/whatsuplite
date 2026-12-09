@@ -107,6 +107,19 @@ func (a *App) onEvent(raw any) {
 	case *events.JoinedGroup:
 		a.saveGroupInfo(&evt.GroupInfo)
 		a.hub.Send(map[string]any{"t": "chats"})
+	case *events.Picture:
+		a.dropAvatar(evt.JID)
+		if evt.JID.Server == types.GroupServer {
+			by := strings.TrimPrefix(a.displayName(a.toPN(evt.Author), ""), "~")
+			text := by + " changed the group photo"
+			if evt.Remove {
+				text = by + " removed the group photo"
+			}
+			ts := evt.Timestamp.Unix()
+			sum := sha256.Sum256([]byte(fmt.Sprint(evt.JID, ts, text)))
+			a.addNotice(evt.JID.String(), "notice-"+hex.EncodeToString(sum[:8]), ts, strings.TrimSpace(text))
+			a.hub.Send(map[string]any{"t": "chats"})
+		}
 	case *events.GroupInfo:
 		if evt.Name != nil {
 			a.setChatName(evt.JID, evt.Name.Name)

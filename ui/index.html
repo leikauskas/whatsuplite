@@ -183,6 +183,23 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #info .mem small { color: var(--accent); font-size: 11.5px; border: 1px solid var(--accent-soft); border-radius: 4px; padding: 0 4px; }
 @media (min-width: 1000px) { #main.info-open > #head, #main.info-open > #msgs, #main.info-open > #compose { margin-right: 340px; } }
 #info .loading { padding: 24px; text-align: center; color: var(--muted); }
+#info .top button.av { padding: 0; }
+#info .top button.av .cam { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 4px; background: rgba(0,0,0,.5); color: #fff; font-size: 11.5px; font-weight: 500; opacity: 0; transition: opacity .12s; }
+#info .top button.av:hover .cam, #info .top button.av:focus-visible .cam { opacity: 1; }
+#info .top button.av:hover, #info .top button.av:focus-visible { color: transparent; }
+#info .top button.av .cam::after { content: 'Add photo'; }
+#info .top button.av:has(img) .cam::after { content: 'Change photo'; }
+#info .nmrow { display: flex; align-items: center; gap: 2px; max-width: 100%; }
+#info .nmrow.ed { padding-left: 28px; }
+#info .pen { color: var(--muted); padding: 5px; border-radius: 6px; flex: none; display: grid; }
+#info .pen:hover { background: var(--hover); color: var(--text); }
+#info .lbrow { display: flex; align-items: center; justify-content: space-between; height: 18px; margin-bottom: 4px; }
+#info .lbrow .lb { margin: 0; }
+#info .add { color: var(--accent); padding: 0; }
+#info .fld { display: block; width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--accent); border-radius: 6px; padding: 5px 8px; outline: none; resize: none; overflow: hidden; }
+#info .top .fld { font-size: 17px; font-weight: 600; text-align: center; }
+#info .cnt { font-size: 11.5px; color: var(--muted); text-align: right; margin-top: 3px; align-self: stretch; }
+.dlg .crop { width: 200px; height: 200px; border-radius: 50%; align-self: center; margin: 4px 0 8px; object-fit: cover; }
 #replybar .rl { color: var(--accent); font-weight: 600; flex: none; }
 #approvals { position: fixed; right: 16px; bottom: 84px; display: flex; flex-direction: column; gap: 10px; z-index: 40; width: 380px; max-width: calc(100vw - 32px); }
 .appr { background: var(--panel); border: 2px solid var(--accent); border-radius: 12px; box-shadow: 0 10px 34px rgba(0,0,0,.3); padding: 12px 14px; }
@@ -312,7 +329,10 @@ const palette = ['#e17055', '#00a884', '#6c5ce7', '#0984e3', '#d63031', '#e84393
 const colorFor = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return palette[Math.abs(h) % palette.length]; };
 const initials = n => { const w = n.replace(/^[~+]/, '').trim().split(/\s+/).filter(Boolean); return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : '#'; };
 const now = () => Date.now() / 1000;
-const avatarHTML = c => `${esc(initials(c.name))}<img loading="lazy" alt="" src="/avatar?jid=${encodeURIComponent(c.jid)}&t=${T}" onerror="this.remove()">`;
+// Bumped when a picture changes, so the browser fetches the new one instead of its cached copy.
+const avatarVer = {};
+const avatarImg = c => `<img loading="lazy" alt="" src="/avatar?jid=${encodeURIComponent(c.jid)}&t=${T}${avatarVer[c.jid] ? '&v=' + avatarVer[c.jid] : ''}" onerror="this.remove()">`;
+const avatarHTML = c => esc(initials(c.name)) + avatarImg(c);
 const isMuted = c => c.muted_until > now();
 
 function fmtListTime(ts) {
@@ -349,7 +369,16 @@ async function loadChats() {
   renderChats();
   updateTitle();
   const c = current && chats.find(x => x.jid === current.jid);
-  if (c) { current = c; applyComposer(c); }
+  if (c) { current = c; applyComposer(c); $('#head .title').textContent = c.name; }
+}
+
+function avatarChanged(jid) {
+  avatarVer[jid] = Date.now();
+  renderChats();
+  if (current?.jid !== jid) return;
+  $('#head .av').innerHTML = avatarHTML(current);
+  const top = $('#info .top .av');
+  if (top) { top.querySelector('img')?.remove(); top.insertAdjacentHTML('beforeend', avatarImg(current)); }
 }
 
 // Admin-only groups: no message box for people who can't post, as on the phone.
@@ -1101,6 +1130,7 @@ const ICON = {
   unread: svg('<circle cx="12" cy="12" r="4" fill="currentColor"/>'),
   read: svg('<path d="M5 12l4 4 10-10"/>'),
   info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+  photo: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'),
 };
 
 function toast(text) {
@@ -1401,15 +1431,23 @@ function renderInfo(c0, info) {
   const c = chats.find(x => x.jid === c0.jid) || c0;
   const body = $('#info .body');
   const timer = TIMERS.find(([s]) => s === info.ephemeral)?.[1] || (info.ephemeral ? 'On' : 'Off');
-  let h = `<div class="top"><div class="av" style="background:${colorFor(c.jid)}">${avatarHTML(c)}</div><div class="nm">${esc(info.name || c.name)}</div>
-    <div class="sb">${info.group ? `Group · ${info.members.length} members` : esc(info.phone || '')}</div></div>`;
+  // A group whose info only admins may edit shows no pencils to everyone else.
+  const count = info.group && info.members.length + (info.members.length === 1 ? ' member' : ' members');
+  const edit = info.group && info.member && (!info.locked || info.admin);
+  const pen = (o, title) => `<button class="pen" data-o="${o}" title="${title}">${ICON.edit}</button>`;
+  const av = edit
+    ? `<button class="av" data-o="photo" title="Group photo" style="background:${colorFor(c.jid)}">${avatarHTML(c)}<span class="cam">${svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', 22)}</span></button>`
+    : `<div class="av" style="background:${colorFor(c.jid)}">${avatarHTML(c)}</div>`;
+  let h = `<div class="top">${av}<div class="nmrow${edit ? ' ed' : ''}"><div class="nm">${esc(info.name || c.name)}</div>${edit ? pen('name', 'Edit group name') : ''}</div>
+    <div class="sb">${info.group ? `Group · ${count}` : esc(info.phone || '')}</div></div>`;
   if (info.about) h += `<div class="sec"><div class="lb">About</div><div class="tx">${rich(info.about)}</div></div>`;
-  if (info.group && info.topic) h += `<div class="sec"><div class="lb">Description</div><div class="tx">${rich(info.topic)}</div></div>`;
+  if (info.group && (info.topic || edit)) h += `<div class="sec" data-topic><div class="lbrow"><div class="lb">Description</div>${edit && info.topic ? pen('topic', 'Edit description') : ''}</div>
+    ${info.topic ? `<div class="tx">${rich(info.topic)}</div>` : '<button class="add" data-o="topic">Add group description</button>'}</div>`;
   if (info.group && info.created) h += `<div class="sec"><div class="lb">Created</div><div>${new Date(info.created * 1000).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}</div></div>`;
   h += `<button class="opt" data-o="mute"><span>${isMuted(c) ? 'Unmute notifications' : 'Mute notifications'}</span><small>${isMuted(c) ? 'Muted' : ''}</small></button>`;
   h += `<button class="opt" data-o="timer"><span>Disappearing messages</span><small>${timer}</small></button>`;
   if (info.group) {
-    h += `<div class="sec"><div class="lb">${info.members.length} members</div></div>` + info.members.map(p => `
+    h += `<div class="sec"><div class="lb">${count}</div></div>` + info.members.map(p => `
       <button class="mem" data-jid="${esc(p.jid)}" data-name="${esc(p.name)}"${p.me ? ' disabled' : ''}><div class="av" style="background:${colorFor(p.jid)}">${avatarHTML(p)}</div>
         <span class="mn">${esc(p.me ? 'You' : p.name)}${p.phone && p.phone !== p.name && !p.me ? ` <small style="color:var(--muted);border:0">${esc(p.phone)}</small>` : ''}</span>${p.admin ? '<small>Admin</small>' : ''}</button>`).join('');
     if (info.member) h += `<button class="opt danger" data-o="leave">Exit group</button>`;
@@ -1422,6 +1460,8 @@ function renderInfo(c0, info) {
     const mem = e.target.closest('.mem');
     if (mem && !mem.disabled) return openChat(mem.dataset.jid, mem.dataset.name);
     const o = e.target.closest('[data-o]')?.dataset.o;
+    if (o === 'name' || o === 'topic') editInfoField(c, info, o);
+    if (o === 'photo') photoMenu(c, e.target.closest('[data-o]'));
     if (o === 'mute') isMuted(c) ? chatAction(c, 'unmute').then(() => renderInfo(c, info), () => {}) : askMute(c);
     if (o === 'timer') dialog({ title: 'Disappearing messages', text: 'New messages in this chat disappear after the time you pick.', buttons: [...TIMERS.map(([s, l]) => ({ label: l + (s === info.ephemeral ? ' ✓' : ''), act: async () => {
       try { await post('/api/disappearing', { chat: c.jid, seconds: s }); info.ephemeral = s; renderInfo(c, info); }
@@ -1435,6 +1475,100 @@ function renderInfo(c0, info) {
     } }, { label: 'Cancel' }] });
     if (o === 'delete') confirmDeleteChat(c);
   };
+}
+
+// Name and description edit in place: Enter saves, as does clicking away; Shift+Enter starts a new line
+// in the description and Esc cancels.
+function editInfoField(c, info, key) {
+  const name = key === 'name', max = name ? 100 : 2048;
+  const spot = $(name ? '#info .nmrow' : '#info [data-topic]');
+  const f = document.createElement(name ? 'input' : 'textarea');
+  f.className = 'fld'; f.maxLength = max; f.value = info[key] || '';
+  if (!name) f.rows = 1;
+  const cnt = document.createElement('div');
+  cnt.className = 'cnt';
+  let done = false;
+  const finish = save => { if (done) return; done = true; save ? saveInfoField(c, info, key, f.value) : renderInfo(c, info); };
+  const fit = () => {
+    if (!name) { f.style.height = 'auto'; f.style.height = f.scrollHeight + 2 + 'px'; }
+    const left = max - f.value.length;
+    cnt.textContent = left + ' left'; cnt.hidden = left > (name ? 20 : 200);
+  };
+  f.oninput = fit;
+  f.onkeydown = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
+    else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
+  };
+  f.onblur = () => { if (document.hasFocus()) finish(true); }; // switching windows keeps the edit open
+  if (name) { spot.className = 'nmrow'; spot.style.width = '100%'; spot.replaceChildren(f); spot.after(cnt); }
+  else { spot.querySelector('.pen')?.remove(); spot.querySelector('.tx, .add').replaceWith(f); f.after(cnt); }
+  fit(); f.focus();
+  if (name) f.select(); else f.setSelectionRange(f.value.length, f.value.length);
+}
+async function saveInfoField(c, info, key, value) {
+  value = value.trim();
+  const old = info[key] || '', shown = () => current?.jid === c.jid && !$('#info').hidden;
+  if (value === old || (key === 'name' && !value)) return renderInfo(c, info);
+  info[key] = value;
+  if (key === 'name') {
+    const ch = chats.find(x => x.jid === c.jid);
+    if (ch) ch.name = value;
+    if (current?.jid === c.jid) $('#head .title').textContent = value;
+    renderChats();
+  }
+  renderInfo(c, info);
+  try { await post('/api/group-edit', { chat: c.jid, [key]: value }); }
+  catch (err) {
+    info[key] = old;
+    if (shown()) renderInfo(c, info);
+    if (key === 'name') loadChats();
+    toast((key === 'name' ? "Couldn't rename the group: " : "Couldn't change the description: ") + err.message);
+  }
+}
+
+function photoMenu(c, anchor) {
+  const has = !!anchor.querySelector('img');
+  openMenu([
+    { icon: 'photo', label: has ? 'Change photo' : 'Add photo', act: () => pickGroupPhoto(c) },
+    has && { icon: 'trash', label: 'Remove photo', danger: true, act: () => dialog({ title: 'Remove the group photo?', buttons: [
+      { label: 'Remove photo', act: () => setGroupPhoto(c, null) }, { label: 'Cancel' },
+    ] }) },
+  ], { anchor });
+}
+function pickGroupPhoto(c) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    if (!inp.files[0]) return;
+    let blob;
+    try { blob = await squareJPEG(inp.files[0], 640); }
+    catch { return toast("That file isn't a picture WhatsUpLite can open."); }
+    const url = URL.createObjectURL(blob), img = document.createElement('img');
+    img.className = 'crop'; img.src = url;
+    dialog({ title: 'Group photo', body: img, row: true, buttons: [
+      { label: 'Cancel' }, { label: 'Set photo', primary: true, act: () => setGroupPhoto(c, blob, url) },
+    ] });
+  };
+  inp.click();
+}
+// WhatsApp takes only square JPEGs, so use the middle square, at most 640 px, the size it keeps.
+async function squareJPEG(file, max) {
+  const bmp = await createImageBitmap(file); // turns phone photos upright from their EXIF
+  const side = Math.min(bmp.width, bmp.height), out = Math.min(side, max);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = out;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, out, out); // transparent PNGs would turn black
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out);
+  bmp.close();
+  return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('encode')), 'image/jpeg', 0.9));
+}
+async function setGroupPhoto(c, blob, url) {
+  const top = current?.jid === c.jid && $('#info .top .av');
+  if (top) { top.querySelector('img')?.remove(); if (url) top.insertAdjacentHTML('beforeend', `<img alt="" src="${url}">`); }
+  try { await api('/api/group-photo?chat=' + encodeURIComponent(c.jid), { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob || '' }); }
+  catch (err) { toast("Couldn't change the photo: " + err.message); avatarChanged(c.jid); }
 }
 
 // ---- starred messages, listed like search results
@@ -1562,6 +1696,7 @@ function connectEvents() {
     else if (ev.t === 'approval') showApproval(ev.proposal);
     else if (ev.t === 'gone' && ev.chat === current?.jid) dropMsg(ev.id);
     else if (ev.t === 'chat_gone' && ev.chat === current?.jid) closeChat();
+    else if (ev.t === 'avatar') avatarChanged(ev.jid);
     else if (ev.t === 'approval_done') document.querySelector(`.appr[data-id="${CSS.escape(ev.id)}"]`)?.remove();
     else if (ev.t === 'msg' && ev.chat === current?.jid) {
       upsertMsg(ev.msg);

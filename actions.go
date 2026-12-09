@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"image"
+	"io"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/appstate"
@@ -439,6 +444,7 @@ func (a *App) apiInfo(w http.ResponseWriter, r *http.Request) {
 		out["members"] = people
 		out["member"] = me
 		out["admin"] = a.db.ChatInt(chat, "admin") == 1
+		out["locked"] = g.IsLocked
 		writeJSON(w, out)
 		return
 	}
@@ -532,6 +538,107 @@ func (a *App) apiDisappearing(w http.ResponseWriter, r *http.Request) {
 		a.addNotice(jid.String(), "timer-"+time.Now().Format("20060102150405"), time.Now().Unix(), ephemeralText(req.Seconds))
 		a.hub.Send(map[string]any{"t": "chats"})
 	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// WhatsApp's own limits, so a long name fails here with a clear reason instead of at the server.
+const (
+	maxGroupName  = 100
+	maxGroupTopic = 2048
+)
+
+func groupJID(s string) (types.JID, error) {
+	jid, err := types.ParseJID(s)
+	if err != nil || jid.Server != types.GroupServer {
+		return types.EmptyJID, errors.New("not a group")
+	}
+	return jid, nil
+}
+
+// groupEditErr explains the refusal people hit most: the group lets only admins edit its info.
+func groupEditErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, whatsmeow.ErrIQForbidden) || errors.Is(err, whatsmeow.ErrIQNotAuthorized) {
+		fail(w, 403, errors.New("only admins can edit this group's info"))
+		return
+	}
+	fail(w, 502, err)
+}
+
+// apiGroupEdit changes a group's name or description; either field may be left out.
+func (a *App) apiGroupEdit(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Chat  string  `json:"chat"`
+		Name  *string `json:"name"`
+		Topic *string `json:"topic"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		fail(w, 400, err)
+		return
+	}
+	jid, err := groupJID(req.Chat)
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" || utf8.RuneCountInString(name) > maxGroupName {
+			fail(w, 400, fmt.Errorf("a group name is 1 to %d characters", maxGroupName))
+			return
+		}
+		if err := a.cli.SetGroupName(a.ctx, jid, name); err != nil {
+			groupEditErr(w, err)
+			return
+		}
+		a.setChatName(jid, name)
+	}
+	if req.Topic != nil {
+		topic := strings.TrimSpace(*req.Topic)
+		if utf8.RuneCountInString(topic) > maxGroupTopic {
+			fail(w, 400, fmt.Errorf("a description stops at %d characters", maxGroupTopic))
+			return
+		}
+		if err := a.cli.SetGroupTopic(a.ctx, jid, "", "", topic); err != nil {
+			groupEditErr(w, err)
+			return
+		}
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// apiGroupPhoto sets a group's picture from the JPEG in the body, or removes it when the body is empty.
+// The window crops and scales the picture first, since WhatsApp only takes square JPEGs.
+func (a *App) apiGroupPhoto(w http.ResponseWriter, r *http.Request) {
+	jid, err := groupJID(r.URL.Query().Get("chat"))
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	if err != nil {
+		fail(w, 400, err)
+		return
+	}
+	if len(data) == 0 {
+		data = nil
+	} else if cfg, format, err := image.DecodeConfig(bytes.NewReader(data)); err != nil || format != "jpeg" || cfg.Width != cfg.Height {
+		fail(w, 400, errors.New("the picture must be a square JPEG"))
+		return
+	}
+	if _, err := a.cli.SetGroupPhoto(a.ctx, jid, data); err != nil {
+		groupEditErr(w, err)
+		return
+	}
+	img, none := a.avatarPaths(jid)
+	if data == nil {
+		os.Remove(img)
+		os.WriteFile(none, nil, 0o644)
+	} else {
+		os.MkdirAll(filepath.Dir(img), 0o755)
+		os.WriteFile(img, data, 0o644)
+		os.Remove(none)
+	}
+	a.hub.Send(map[string]any{"t": "avatar", "jid": jid.String()})
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

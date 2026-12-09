@@ -23,8 +23,7 @@ func (a *App) apiAvatar(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	base := filepath.Join(a.dataDir, "avatars", unsafeChars.ReplaceAllString(jid.String(), "_"))
-	img, none := base+".jpg", base+".none"
+	img, none := a.avatarPaths(jid)
 
 	fresh := func(p string) bool {
 		st, err := os.Stat(p)
@@ -45,6 +44,25 @@ func (a *App) apiAvatar(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	http.ServeFile(w, r, img)
+}
+
+// avatarPaths are the cached picture and the marker for "has no picture".
+func (a *App) avatarPaths(jid types.JID) (img, none string) {
+	base := filepath.Join(a.dataDir, "avatars", unsafeChars.ReplaceAllString(jid.String(), "_"))
+	return base + ".jpg", base + ".none"
+}
+
+// dropAvatar forgets a cached picture after someone changes it, so the next look fetches the new one.
+func (a *App) dropAvatar(jid types.JID) {
+	for i, j := range []types.JID{jid.ToNonAD(), a.toPN(jid)} {
+		if i == 1 && j == jid.ToNonAD() {
+			break
+		}
+		img, none := a.avatarPaths(j)
+		os.Remove(img)
+		os.Remove(none)
+		a.hub.Send(map[string]any{"t": "avatar", "jid": j.String()})
+	}
 }
 
 func (a *App) fetchAvatar(r *http.Request, jid types.JID, img, none string) error {
