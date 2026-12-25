@@ -95,6 +95,14 @@ func (b *claudeBridge) save() {
 
 func (b *claudeBridge) enabled() bool { return b.cfg.WorkDir != "" && b.cfg.ClaudeExe != "" }
 
+// chat is the user's Claude group, or "" when there isn't one. With only claude_chat set in claude.json the panel
+// works here while another computer runs Claude.
+func (b *claudeBridge) chat() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.cfg.ClaudeChat
+}
+
 func (b *claudeBridge) agent(name string) (agentConfig, bool) {
 	chat := strings.TrimPrefix(name, agentPrefix)
 	for _, ag := range b.cfg.Agents {
@@ -333,7 +341,7 @@ func (b *claudeBridge) post(name, text string) {
 	if strings.HasPrefix(name, agentPrefix) {
 		text = "[Claude] " + text
 	}
-	rec, err := b.a.deliver(jid, b.a.textMessage(jid, text, ""))
+	rec, err := b.a.deliverAs(jid, b.a.textMessage(jid, text, ""), true)
 	if err != nil {
 		logf("claude: post to %s: %v", name, err)
 		return

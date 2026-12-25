@@ -64,8 +64,9 @@ func (l fileLogger) Debugf(msg string, args ...any) {}
 func (l fileLogger) Sub(module string) waLog.Logger { return fileLogger{l.module + "/" + module} }
 
 type Window struct {
-	wv   webview2.WebView
-	hwnd uintptr
+	wv      webview2.WebView
+	hwnd    uintptr
+	caption uint32 // the title bar colour the page last asked for
 }
 
 func (w *Window) SetTitle(t string) { w.wv.Dispatch(func() { w.wv.SetTitle(t) }) }
@@ -177,6 +178,9 @@ func main() {
 		props: &proposals{m: map[string]*Proposal{}},
 	}
 	a.claude = newClaudeBridge(a)
+	if _, err := os.Stat(filepath.Join(dataDir, agentMarker)); err == nil {
+		a.agentSeen.Store(true)
+	}
 	// Agents find the running instance through this file. It holds the restricted agent key only;
 	// the window's full key lives in memory and in the window's own address.
 	os.WriteFile(filepath.Join(dataDir, "endpoint"), []byte("http://"+a.addr+"\n"+a.agentToken+"\n"), 0o600)

@@ -64,6 +64,7 @@ func (m *mcpServer) handle(line []byte) any {
 			ProtocolVersion string `json:"protocolVersion"`
 		}
 		json.Unmarshal(req.Params, &p)
+		go m.api("GET", "/api/state", nil, nil) // lets the window show that an agent is connected
 		version := p.ProtocolVersion
 		if version == "" {
 			version = "2025-06-18"
@@ -173,6 +174,7 @@ func (m *mcpServer) tools() []any {
 				"text":                str("Message text, or the file's caption (may be empty when file is given)"),
 				"file":                str("Absolute path of a file on this computer to attach, up to 100 MB (optional)"),
 				"reply_to_message_id": str("Quote this message (optional)"),
+				"note":                str("One short sentence to the user, shown above the draft: what you found or chose (optional, never sent)"),
 			}, "chat")},
 	}
 	return tools
@@ -545,7 +547,7 @@ func (m *mcpServer) call(name string, args map[string]any) (string, error) {
 				file = abs
 			}
 		}
-		body := map[string]string{"chat": c.JID, "text": text, "quote": strArg(args, "reply_to_message_id"), "file": file}
+		body := map[string]string{"chat": c.JID, "text": text, "quote": strArg(args, "reply_to_message_id"), "file": file, "note": strArg(args, "note")}
 		if name == "draft_message" {
 			if err := m.api("POST", "/api/draft", body, nil); err != nil {
 				return "", err

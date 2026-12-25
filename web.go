@@ -77,6 +77,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /api/state", a.apiState)
 	mux.HandleFunc("GET /api/chats", a.apiChats)
 	mux.HandleFunc("GET /api/messages", a.apiMessages)
+	mux.HandleFunc("GET /api/photos", a.apiPhotos)
 	mux.HandleFunc("GET /api/events", a.apiEvents)
 	mux.HandleFunc("GET /media", a.apiMedia)
 	mux.HandleFunc("GET /avatar", a.apiAvatar)
@@ -143,6 +144,7 @@ func (a *App) guard(next http.Handler) http.Handler {
 			switch {
 			case subtle.ConstantTimeCompare([]byte(tok), []byte(a.token)) == 1:
 			case subtle.ConstantTimeCompare([]byte(tok), []byte(a.agentToken)) == 1 && agentAllowed[r.Method+" "+r.URL.Path]:
+				a.sawAgent()
 			default:
 				http.Error(w, "not allowed", http.StatusForbidden)
 				return
@@ -150,6 +152,29 @@ func (a *App) guard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+const agentMarker = "agent-connected"
+
+// sawAgent remembers that an agent has reached the app, so the home screen can stop offering to connect one.
+func (a *App) sawAgent() {
+	if a.agentSeen.Swap(true) {
+		return
+	}
+	os.WriteFile(filepath.Join(a.dataDir, agentMarker), nil, 0o644)
+	a.hub.Send(map[string]any{"t": "agent"})
+}
+
+// connectCommand is what gives Claude Code this copy of the app. It has to paste into PowerShell and cmd alike.
+func connectCommand() string {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = appID + ".exe"
+	}
+	if strings.ContainsAny(exe, " &(){}[]^=;!'+,`~@#$%") {
+		exe = `"` + exe + `"`
+	}
+	return "claude mcp add --scope user whatsuplite " + exe + " mcp"
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -182,9 +207,10 @@ func serveEmoji(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
+	claude := a.claude.chat() // before a.mu: the bridge holds its own lock while it creates the group
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	writeJSON(w, map[string]any{"state": a.state, "qr": a.qr})
+	writeJSON(w, map[string]any{"state": a.state, "qr": a.qr, "claude": claude, "agent": a.agentSeen.Load(), "connect": connectCommand()})
 }
 
 func (a *App) apiChats(w http.ResponseWriter, r *http.Request) {
@@ -214,6 +240,22 @@ func (a *App) apiMessages(w http.ResponseWriter, r *http.Request) {
 		before, beforeID = 1<<62, "~"
 	}
 	msgs, err := a.db.Messages(q.Get("chat"), before, beforeID, 60)
+	if err != nil {
+		fail(w, 500, err)
+		return
+	}
+	for _, m := range msgs {
+		a.decorate(m)
+	}
+	if msgs == nil {
+		msgs = []*Msg{}
+	}
+	writeJSON(w, msgs)
+}
+
+// apiPhotos lists the newest photos for the home screen.
+func (a *App) apiPhotos(w http.ResponseWriter, r *http.Request) {
+	msgs, err := a.db.RecentPhotos(12)
 	if err != nil {
 		fail(w, 500, err)
 		return
@@ -431,6 +473,7 @@ type sendReq struct {
 	ID    string `json:"id"`
 	Emoji string `json:"emoji"`
 	File  string `json:"file"` // a path on this computer, for proposals
+	Note  string `json:"note"` // one line to the user about a proposal
 }
 
 func (a *App) quoteContext(chat types.JID, quoteID string) *waE2E.ContextInfo {
@@ -462,6 +505,10 @@ func (a *App) textMessage(chat types.JID, text, quoteID string) *waE2E.Message {
 
 // deliver sends a message and stores our copy, since WhatsApp doesn't echo our own sends back to us.
 func (a *App) deliver(chat types.JID, msg *waE2E.Message) (*Msg, error) {
+	return a.deliverAs(chat, msg, false)
+}
+
+func (a *App) deliverAs(chat types.JID, msg *waE2E.Message, claude bool) (*Msg, error) {
 	resp, err := a.cli.SendMessage(a.ctx, chat, msg)
 	if err != nil {
 		return nil, err
@@ -474,6 +521,7 @@ func (a *App) deliver(chat types.JID, msg *waE2E.Message) (*Msg, error) {
 	if rec == nil {
 		return nil, errors.New("unsupported message")
 	}
+	rec.Claude = claude
 	a.db.InsertMsg(rec)
 	a.db.TouchChat(rec.Chat, rec.TS, withNames(preview(rec), a.mentionNames(rec.Raw)), 0)
 	a.pushMsg(rec.Chat, rec.ID)
@@ -954,6 +1002,7 @@ func (a *App) apiTitle(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Title  string `json:"title"`
 		Unread int    `json:"unread"`
+		Color  string `json:"color"` // the top of the window, as #rrggbb
 	}
 	if err := readJSON(r, &req); err != nil {
 		fail(w, 400, err)
@@ -961,6 +1010,7 @@ func (a *App) apiTitle(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.win != nil {
 		a.win.SetTitle(req.Title)
+		a.win.setCaption(req.Color)
 	}
 	setTrayState(req.Title, req.Unread)
 	writeJSON(w, map[string]bool{"ok": true})

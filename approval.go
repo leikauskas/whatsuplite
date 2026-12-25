@@ -24,6 +24,7 @@ type Proposal struct {
 	Chat      string    `json:"chat"`
 	ChatName  string    `json:"chat_name"`
 	Text      string    `json:"text"`
+	Note      string    `json:"note,omitempty"` // the agent's one line to the user, shown above the draft
 	Quote     string    `json:"quote,omitempty"`
 	QuoteText string    `json:"quote_text,omitempty"`
 	File      string    `json:"file,omitempty"` // a path on this computer; Text is then its caption
@@ -55,7 +56,7 @@ func (a *App) apiPropose(w http.ResponseWriter, r *http.Request) {
 	}
 	idb := make([]byte, 8)
 	rand.Read(idb)
-	p := &Proposal{ID: hex.EncodeToString(idb), Chat: jid.String(), Text: req.Text, Quote: req.Quote,
+	p := &Proposal{ID: hex.EncodeToString(idb), Chat: jid.String(), Text: req.Text, Note: strings.TrimSpace(req.Note), Quote: req.Quote,
 		Created: time.Now(), Status: "pending", done: make(chan struct{})}
 	if req.File != "" {
 		if err := p.attach(req.File); err != nil {

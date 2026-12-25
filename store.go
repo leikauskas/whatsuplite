@@ -89,9 +89,12 @@ func openDB(path string) (*DB, error) {
 	} {
 		db.Exec(`ALTER TABLE chats ADD COLUMN ` + col)
 	}
-	for _, col := range []string{`quote_sender TEXT NOT NULL DEFAULT ''`, `expires_at INTEGER NOT NULL DEFAULT 0`, `starred INTEGER NOT NULL DEFAULT 0`} {
+	for _, col := range []string{`quote_sender TEXT NOT NULL DEFAULT ''`, `expires_at INTEGER NOT NULL DEFAULT 0`, `starred INTEGER NOT NULL DEFAULT 0`,
+		`by_claude INTEGER NOT NULL DEFAULT 0`} {
 		db.Exec(`ALTER TABLE messages ADD COLUMN ` + col)
 	}
+	// The home screen asks for the newest photos of every chat; without this it would read the whole table.
+	db.Exec(`CREATE INDEX IF NOT EXISTS messages_photos ON messages (ts) WHERE kind='image' AND deleted=0`)
 	return &DB{DB: db}, nil
 }
 
@@ -124,6 +127,9 @@ type Msg struct {
 	Starred    bool               `json:"starred,omitempty"`
 	Forwarded  bool               `json:"forwarded,omitempty"`
 	Reactions  []Reaction         `json:"reactions,omitempty"`
+	Claude     bool               `json:"claude,omitempty"` // written by the Claude bridge from the user's own account
+	Wave       []byte             `json:"wave,omitempty"`   // a voice note's loudness, 64 steps from 0 to 100
+	Secs       int                `json:"secs,omitempty"`
 }
 
 type PollOption struct {
@@ -155,7 +161,7 @@ type Chat struct {
 	Admin      bool   `json:"admin,omitempty"`       // the user is an admin here
 }
 
-const msgCols = `chat,id,sender,from_me,ts,kind,text,file_name,mime,w,h,thumb,raw,quote_id,quote_text,status,edited,deleted,quote_sender,expires_at,starred`
+const msgCols = `chat,id,sender,from_me,ts,kind,text,file_name,mime,w,h,thumb,raw,quote_id,quote_text,status,edited,deleted,quote_sender,expires_at,starred,by_claude`
 
 // selCols is what scanMsg reads: the stored columns plus rowid, the arrival order.
 const selCols = `rowid,` + msgCols
@@ -163,16 +169,16 @@ const selCols = `rowid,` + msgCols
 func scanMsg(row interface{ Scan(...any) error }) (*Msg, error) {
 	m := &Msg{}
 	err := row.Scan(&m.Seq, &m.Chat, &m.ID, &m.Sender, &m.FromMe, &m.TS, &m.Kind, &m.Text, &m.FileName, &m.Mime,
-		&m.W, &m.H, &m.Thumb, &m.Raw, &m.QuoteID, &m.QuoteText, &m.Status, &m.Edited, &m.Deleted, &m.QuoteFrom, &m.ExpiresAt, &m.Starred)
+		&m.W, &m.H, &m.Thumb, &m.Raw, &m.QuoteID, &m.QuoteText, &m.Status, &m.Edited, &m.Deleted, &m.QuoteFrom, &m.ExpiresAt, &m.Starred, &m.Claude)
 	return m, err
 }
 
 func (d *DB) InsertMsg(m *Msg) (bool, error) {
 	d.wmu.Lock()
 	defer d.wmu.Unlock()
-	res, err := d.Exec(`INSERT OR IGNORE INTO messages (`+msgCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := d.Exec(`INSERT OR IGNORE INTO messages (`+msgCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		m.Chat, m.ID, m.Sender, m.FromMe, m.TS, m.Kind, m.Text, m.FileName, m.Mime, m.W, m.H,
-		m.Thumb, m.Raw, m.QuoteID, m.QuoteText, m.Status, m.Edited, m.Deleted, m.QuoteFrom, m.ExpiresAt, m.Starred)
+		m.Thumb, m.Raw, m.QuoteID, m.QuoteText, m.Status, m.Edited, m.Deleted, m.QuoteFrom, m.ExpiresAt, m.Starred, m.Claude)
 	if err != nil {
 		return false, err
 	}
@@ -210,6 +216,25 @@ func (d *DB) Messages(chat string, beforeTS int64, beforeID string, limit int) (
 		out[i], out[j] = out[j], out[i]
 	}
 	return out, d.attachReactions(chat, out)
+}
+
+// RecentPhotos returns the newest photos across every chat that isn't archived.
+func (d *DB) RecentPhotos(limit int) ([]*Msg, error) {
+	rows, err := d.Query(`SELECT `+selCols+` FROM messages WHERE kind='image' AND deleted=0
+		AND chat NOT IN (SELECT jid FROM chats WHERE archived=1) ORDER BY ts DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Msg
+	for rows.Next() {
+		m, err := scanMsg(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 func (d *DB) attachReactions(chat string, msgs []*Msg) error {

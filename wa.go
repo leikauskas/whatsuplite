@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.mau.fi/whatsmeow"
@@ -41,6 +42,7 @@ type App struct {
 	props      *proposals
 	claude     *claudeBridge
 	win        *Window
+	agentSeen  atomic.Bool // an agent has reached this app at least once
 
 	mu       sync.Mutex
 	state    string
@@ -355,6 +357,9 @@ func (a *App) decorate(m *Msg) {
 		if proto.Unmarshal(m.Raw, &msg) == nil {
 			_, _, ci := describe(&msg)
 			m.Forwarded = ci.GetIsForwarded()
+			if au := unwrapChild(&msg).GetAudioMessage(); au != nil {
+				m.Secs, m.Wave = int(au.GetSeconds()), au.GetWaveform()
+			}
 		}
 	}
 	if m.QuoteFrom != "" {
