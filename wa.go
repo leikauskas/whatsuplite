@@ -49,6 +49,8 @@ type App struct {
 	qr       string
 	openChat string
 	focused  bool
+	syncing  bool        // just linked, and the phone is still sending the chats
+	syncIdle *time.Timer // ends that when the phone goes quiet
 
 	nameMu     sync.Mutex
 	names      map[string]string
@@ -65,8 +67,41 @@ type App struct {
 func (a *App) setState(state, qr string) {
 	a.mu.Lock()
 	a.state, a.qr = state, qr
+	syncing := a.syncing
 	a.mu.Unlock()
-	a.hub.Send(map[string]any{"t": "state", "state": state, "qr": qr})
+	a.hub.Send(map[string]any{"t": "state", "state": state, "qr": qr, "syncing": syncing})
+}
+
+// setSyncing marks the minutes after linking. The app is online within a second, but the phone sends the chats in
+// pieces, up to several minutes apart, and until the last one people are missing from the list.
+func (a *App) setSyncing(on bool) {
+	a.mu.Lock()
+	changed := a.syncing != on
+	a.syncing = on
+	if a.syncIdle != nil {
+		a.syncIdle.Stop()
+	}
+	if on {
+		a.syncIdle = time.AfterFunc(6*time.Minute, func() { a.setSyncing(false) })
+	}
+	state, qr := a.state, a.qr
+	a.mu.Unlock()
+	if changed {
+		a.setState(state, qr)
+	}
+}
+
+// noteHistory follows the first sync. Every chat is there once the recent history is complete; the full history that
+// comes after it only adds older messages.
+func (a *App) noteHistory(kind waHistorySync.HistorySync_HistorySyncType, progress uint32) {
+	a.mu.Lock()
+	syncing := a.syncing
+	a.mu.Unlock()
+	if !syncing || kind == waHistorySync.HistorySync_ON_DEMAND {
+		return
+	}
+	done := kind == waHistorySync.HistorySync_FULL || kind == waHistorySync.HistorySync_RECENT && progress >= 100
+	a.setSyncing(!done)
 }
 
 func (a *App) onEvent(raw any) {
@@ -105,6 +140,7 @@ func (a *App) onEvent(raw any) {
 	case *events.StreamReplaced:
 		a.setState("replaced", "")
 	case *events.LoggedOut:
+		a.setSyncing(false)
 		a.setState("loggedout", "")
 	case *events.JoinedGroup:
 		a.saveGroupInfo(&evt.GroupInfo)
@@ -638,11 +674,12 @@ func (a *App) handleHistory(evt *events.HistorySync) {
 			a.db.TouchChat(norm.String(), normTS(ts), "", 0)
 		}
 	}
-	logf("history sync (%s): %d conversations, %d messages, %d shown, %d unparsable, skipped %v",
-		evt.Data.GetSyncType(), len(convs), total, kept, unparsable, skipped)
+	logf("history sync (%s, %d%%): %d conversations, %d messages, %d shown, %d unparsable, skipped %v",
+		evt.Data.GetSyncType(), evt.Data.GetProgress(), len(convs), total, kept, unparsable, skipped)
 	a.db.FillPreviews()
 	a.invalidateContacts()
 	a.hub.Send(map[string]any{"t": "chats"})
+	a.noteHistory(evt.Data.GetSyncType(), evt.Data.GetProgress())
 }
 
 func (a *App) handleReceipt(evt *events.Receipt) {

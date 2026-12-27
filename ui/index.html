@@ -528,7 +528,8 @@ function rich(text, mentions) {
 // ---- chat list
 async function loadChats() {
   chats = await api('/api/chats');
-  renderChats();
+  if (syncing && ($('#search').value || nc.classList.contains('on'))) await loadContacts();
+  renderChats(); if (nc.classList.contains('on')) renderNewChat();
   updateTitle();
   renderHome();
   const c = current && chats.find(x => x.jid === current.jid);
@@ -587,6 +588,14 @@ function stopTyping(chat) {
 }
 let chatsTimer = 0;
 const refreshChats = () => { clearTimeout(chatsTimer); chatsTimer = setTimeout(loadChats, 250); };
+// The address book, asked for again when it may have changed: during the first sync it grows by the second.
+let contacts = null, contactsAt = 0, syncing = false;
+async function loadContacts() {
+  if (Date.now() - contactsAt < (syncing ? 2e3 : 6e4)) return false;
+  contactsAt = Date.now();
+  try { contacts = await api('/api/contacts'); return true; } catch { contactsAt = 0; return false; }
+}
+const isPerson = (c, q) => { const d = q.replace(/\D/g, ''); return !q || c.name.toLowerCase().includes(q) || (d.length > 2 && c.jid.startsWith(d)); };
 
 const matches = (c, q) => !q || c.name.toLowerCase().includes(q) || (c.last_text || '').toLowerCase().includes(q) || c.jid.includes(q);
 const chatRow = (c, extra = '', sub = '') => `
@@ -627,6 +636,11 @@ function renderChats() {
     return matches(c, q);
   });
   let html = list.map(c => chatRow(c)).join('');
+  if (q.length >= 2 && filter === 'all') {
+    const shown = new Set(list.map(c => c.jid)), people = (contacts || []).filter(c => !shown.has(c.jid) && isPerson(c, q)).slice(0, 20);
+    if (people.length) html += `<div class="sect">Contacts</div>` + people.map(c => `<div class="chat" data-jid="${esc(c.jid)}" data-name="${esc(c.name)}">
+      <div class="av" style="background:${colorFor(c.jid)}">${esc(initials(c.name))}</div><div class="cname">${esc(c.name)}</div><div class="ctime"></div><div class="clast">+${esc(c.jid.split('@')[0])}</div></div>`).join('');
+  }
   if (q.length >= 2 && msgHits.q === q) {
     const name = j => chats.find(c => c.jid === j)?.name || j;
     html += `<div class="sect">Messages</div>` + (msgHits.hits.length ? msgHits.hits.map(m => `
@@ -675,7 +689,7 @@ $('#list').addEventListener('click', e => {
     try { localStorage.setItem('whatsuplite.collapsed', JSON.stringify([...collapsed])); } catch {}
     return renderChats();
   }
-  const el = e.target.closest('.chat'); if (el) openChat(el.dataset.jid);
+  const el = e.target.closest('.chat'); if (el) openChat(el.dataset.jid, el.dataset.name);
 });
 $('#pins').addEventListener('click', e => { const el = e.target.closest('.chat'); if (el) openChat(el.dataset.jid); });
 // Message search runs alongside the chat filter once the query has two characters.
@@ -685,6 +699,7 @@ $('#search').addEventListener('input', () => {
   clearTimeout(searchTimer);
   const q = $('#search').value.trim().toLowerCase();
   if (q.length < 2) return;
+  loadContacts().then(changed => { if (changed) renderChats(); });
   searchTimer = setTimeout(async () => {
     const hits = await api(`/api/search?q=${encodeURIComponent(q)}&limit=40`).catch(() => []);
     if ($('#search').value.trim().toLowerCase() === q) { msgHits = { q, hits }; renderChats(); }
@@ -1294,21 +1309,20 @@ nc.id = 'newchat';
 nc.innerHTML = '<div class="panel"><input placeholder="Name, or number with country code" autocomplete="off"><div class="list"></div></div>';
 document.body.appendChild(nc);
 const ncInput = nc.querySelector('input');
-let contacts = null;
 async function openNewChat() {
   nc.classList.add('on'); ncInput.value = ''; ncInput.focus();
   renderNewChat();
-  if (!contacts) { contacts = await api('/api/contacts').catch(() => []); renderNewChat(); }
+  if (await loadContacts()) renderNewChat();
 }
 function renderNewChat() {
   const q = ncInput.value.trim().toLowerCase(), digits = q.replace(/\D/g, '');
-  const hit = c => !q || c.name.toLowerCase().includes(q) || (digits.length > 2 && c.jid.startsWith(digits));
+  const hit = c => isPerson(c, q);
   const seen = new Set(), people = [];
   for (const c of chats) if (!c.group && c.jid.endsWith('@s.whatsapp.net') && hit(c)) { seen.add(c.jid); people.push(c); }
   for (const c of contacts || []) if (!seen.has(c.jid) && hit(c)) people.push(c);
   let h = digits.length >= 6 && /^[+\d\s().-]+$/.test(q) ? `<button class="item" data-phone="${digits}">Message +${digits}</button>` : '';
   h += people.slice(0, 80).map(c => `<button class="item" data-jid="${esc(c.jid)}" data-name="${esc(c.name)}">${esc(c.name)}<small>+${esc(c.jid.split('@')[0])}</small></button>`).join('');
-  nc.querySelector('.list').innerHTML = h || `<div class="note">${contacts ? 'No one found' : 'Loading contacts…'}</div>`;
+  nc.querySelector('.list').innerHTML = h || `<div class="note">${syncing ? 'Syncing chats…' : contacts ? 'No one found' : 'Loading contacts…'}</div>`;
 }
 ncInput.addEventListener('input', renderNewChat);
 ncInput.addEventListener('keydown', e => { if (e.key === 'Enter') nc.querySelector('.item')?.click(); if (e.key === 'Escape') nc.classList.remove('on'); });
@@ -2232,6 +2246,8 @@ function showApproval(p) {
 function showState(s) {
   const card = $('#card'), ov = $('#overlay'), banner = $('#banner');
   banner.classList.remove('on');
+  if (syncing && !s.syncing) { contactsAt = 0; refreshChats(); }
+  syncing = !!s.syncing;
   if (s.state === 'qr') {
     ov.classList.add('on');
     card.innerHTML = `<div class="big">Link WhatsUpLite</div><div class="sub">WhatsApp on your phone → Settings → Linked devices → Link a device</div><img src="${s.qr}" alt="">`;
@@ -2245,7 +2261,7 @@ function showState(s) {
   } else {
     ov.classList.remove('on');
     if (s.state === 'offline' || s.state === 'connecting') { banner.textContent = s.state === 'offline' ? 'Reconnecting…' : 'Connecting…'; banner.classList.add('on'); }
-    if (s.state === 'syncing') { banner.textContent = 'Syncing chats…'; banner.classList.add('on'); }
+    else if (s.state === 'syncing' || syncing) { banner.textContent = 'Syncing chats…'; banner.classList.add('on'); }
   }
 }
 

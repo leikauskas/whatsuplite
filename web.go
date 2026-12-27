@@ -210,7 +210,7 @@ func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	claude := a.claude.chat() // before a.mu: the bridge holds its own lock while it creates the group
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	writeJSON(w, map[string]any{"state": a.state, "qr": a.qr, "claude": claude, "agent": a.agentSeen.Load(), "connect": connectCommand()})
+	writeJSON(w, map[string]any{"state": a.state, "qr": a.qr, "syncing": a.syncing, "claude": claude, "agent": a.agentSeen.Load(), "connect": connectCommand()})
 }
 
 func (a *App) apiChats(w http.ResponseWriter, r *http.Request) {
@@ -822,21 +822,22 @@ func (a *App) apiContacts(w http.ResponseWriter, r *http.Request) {
 		JID  string `json:"jid"`
 		Name string `json:"name"`
 	}
-	list := []entry{}
+	// One person can be stored twice, under the number and under a hidden id. Keep the name the user gave them.
+	best, rank := map[string]string{}, map[string]int{}
 	for jid, c := range all {
 		jid = a.toPN(jid)
 		if jid.Server != types.DefaultUserServer {
 			continue
 		}
-		name := c.FullName
-		for _, n := range []string{c.FirstName, c.BusinessName, c.PushName} {
-			if name == "" {
-				name = n
+		for i, n := range []string{c.PushName, c.BusinessName, c.FirstName, c.FullName} {
+			if id := jid.String(); n != "" && i+1 > rank[id] {
+				best[id], rank[id] = n, i+1
 			}
 		}
-		if name != "" {
-			list = append(list, entry{jid.String(), name})
-		}
+	}
+	list := []entry{}
+	for jid, name := range best {
+		list = append(list, entry{jid, name})
 	}
 	sort.Slice(list, func(i, j int) bool { return strings.ToLower(list[i].Name) < strings.ToLower(list[j].Name) })
 	writeJSON(w, list)

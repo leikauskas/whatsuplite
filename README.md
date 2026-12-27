@@ -30,7 +30,7 @@ Every message an agent reads was written by someone else, so the tools tell it t
 
 ## What it does
 
-Chats, groups and communities, with photos, videos, voice notes, documents, polls, events, replies, reactions, read ticks, typing and disappearing messages. Your full history syncs when you link, and older messages come from your phone when you scroll up or open a chat with nothing stored yet. Search covers chat names and message text, and the + button starts a chat with anyone in your contacts or any number. Clicking a notification opens that chat. While the window is in front you show as online, as on WhatsApp Web, so your phone stays quiet until you switch away. Closing the window keeps it running in the tray, and it starts with Windows.
+Chats, groups and communities, with photos, videos, voice notes, documents, polls, events, replies, reactions, read ticks, typing and disappearing messages. Your full history syncs when you link, and older messages come from your phone when you scroll up or open a chat with nothing stored yet. Search covers chats, contacts and message text, and the + button starts a chat with anyone in your contacts or any number. Clicking a notification opens that chat. While the window is in front you show as online, as on WhatsApp Web, so your phone stays quiet until you switch away. Closing the window keeps it running in the tray, and it starts with Windows.
 
 The window takes its colours from the picture of the chat you have open. Voice notes keep playing while you read another chat. With no chat open you see who's waiting for an answer and the latest photos people sent you.
 

@@ -293,6 +293,7 @@ func (a *App) pair() {
 				a.setState("qr", "data:image/png;base64,"+base64.StdEncoding.EncodeToString(png))
 			}
 		case "success":
+			a.setSyncing(true)
 			a.setState("syncing", "")
 		default:
 			logf("pairing: %s %v", item.Event, item.Error)
