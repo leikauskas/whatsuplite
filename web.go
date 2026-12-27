@@ -117,6 +117,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/leave", a.apiLeave)
 	mux.HandleFunc("POST /api/group-edit", a.apiGroupEdit)
 	mux.HandleFunc("POST /api/group-photo", a.apiGroupPhoto)
+	mux.HandleFunc("POST /api/restart", a.apiRestart)
+	mux.HandleFunc("GET /api/drafts", a.apiDrafts)
+	mux.HandleFunc("POST /api/update-file", a.apiUpdateFile)
 	return a.guard(mux)
 }
 
@@ -143,6 +146,10 @@ func (a *App) guard(next http.Handler) http.Handler {
 			}
 			switch {
 			case subtle.ConstantTimeCompare([]byte(tok), []byte(a.token)) == 1:
+				if r.Method == http.MethodPost {
+					a.sending.Add(1)
+					defer a.sending.Add(-1)
+				}
 			case subtle.ConstantTimeCompare([]byte(tok), []byte(a.agentToken)) == 1 && agentAllowed[r.Method+" "+r.URL.Path]:
 				a.sawAgent()
 			default:
@@ -208,9 +215,11 @@ func serveEmoji(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) apiState(w http.ResponseWriter, r *http.Request) {
 	claude := a.claude.chat() // before a.mu: the bridge holds its own lock while it creates the group
+	update, byHand := a.updates.status()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	writeJSON(w, map[string]any{"state": a.state, "qr": a.qr, "syncing": a.syncing, "claude": claude, "agent": a.agentSeen.Load(), "connect": connectCommand()})
+	writeJSON(w, map[string]any{"state": a.state, "qr": a.qr, "syncing": a.syncing, "claude": claude, "agent": a.agentSeen.Load(), "connect": connectCommand(),
+		"version": version, "update": update, "update_by_hand": byHand})
 }
 
 func (a *App) apiChats(w http.ResponseWriter, r *http.Request) {
@@ -283,6 +292,9 @@ func (a *App) apiEvents(w http.ResponseWriter, r *http.Request) {
 	defer ping.Stop()
 	fmt.Fprint(w, ": hi\n\n")
 	fl.Flush()
+	if !a.updates.pageUp.Swap(true) {
+		time.AfterFunc(settleTime(), a.updates.proved)
+	}
 	for {
 		select {
 		case <-r.Context().Done():

@@ -65,14 +65,14 @@ func (m *mcpServer) handle(line []byte) any {
 		}
 		json.Unmarshal(req.Params, &p)
 		go m.api("GET", "/api/state", nil, nil) // lets the window show that an agent is connected
-		version := p.ProtocolVersion
-		if version == "" {
-			version = "2025-06-18"
+		protocol := p.ProtocolVersion
+		if protocol == "" {
+			protocol = "2025-06-18"
 		}
 		return reply(map[string]any{
-			"protocolVersion": version,
+			"protocolVersion": protocol,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "whatsuplite", "version": "0.1.0"},
+			"serverInfo":      map[string]any{"name": "whatsuplite", "version": version},
 			"instructions": "Reads the user's WhatsApp through WhatsUpLite, which must be open. Chats can be named by " +
 				"contact or group name, phone number, or chat id. " + untrustedNote + " To write to someone, use " +
 				"send_message (the user approves, edits or discards it in an approval card) or draft_message " +

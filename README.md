@@ -48,6 +48,10 @@ You can also let another assistant in. If you have a bot that messages you on Wh
 
 Download `whatsuplite.exe` from the [latest release](https://github.com/leikauskas/whatsuplite/releases/latest) and run it, or build it yourself.
 
+From 0.2.2 on it updates itself. Once a day it asks GitHub for a newer version, puts it in place, and the next start opens it. Restart to update, under the chat list, opens it straight away and keeps your half-written messages. To turn this off, right-click the tray icon and untick Update automatically. The app then never asks.
+
+This app can read your WhatsApp, so an update has to prove where it comes from. Each one is signed with a key that isn't on GitHub, and the app refuses anything else, even from this page. Before switching it checks that Windows lets the new version run. If the new version then fails twice in a row, the third start brings the old one back.
+
 ## Build
 
 You need Go 1.27 and the WebView2 runtime, which comes with Windows 11.
@@ -55,6 +59,8 @@ You need Go 1.27 and the WebView2 runtime, which comes with Windows 11.
 ```
 go build -ldflags "-H windowsgui -s -w" -o whatsuplite.exe .
 ```
+
+A copy you build yourself doesn't update itself, so your changes stay. Releases are made with `release.sh`.
 
 Run it and scan the QR code from WhatsApp on your phone (Settings, Linked devices, Link a device). Your data lives in `%LOCALAPPDATA%\WhatsUpLite`.
 

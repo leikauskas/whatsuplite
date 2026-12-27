@@ -66,6 +66,21 @@ const (
 	noReply     = "NO_REPLY"
 )
 
+// working is true while Claude is answering somewhere.
+func (b *claudeBridge) working() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, ch := range b.channels {
+		ch.mu.Lock()
+		running := ch.running
+		ch.mu.Unlock()
+		if running {
+			return true
+		}
+	}
+	return false
+}
+
 func newClaudeBridge(a *App) *claudeBridge {
 	b := &claudeBridge{a: a, path: filepath.Join(a.dataDir, "claude.json"),
 		channels: map[string]*channel{}, ownSent: map[string]bool{}, triggers: map[string]*regexp.Regexp{}}

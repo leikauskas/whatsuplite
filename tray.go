@@ -34,6 +34,7 @@ var (
 const (
 	wmClose         = 0x0010
 	wmSettingChange = 0x001A
+	wmEndSession    = 0x0016
 	wmCopyData      = 0x004A
 	wmTray          = 0x8000 + 1 // WM_APP + 1
 	wmLButtonUp     = 0x0202
@@ -48,6 +49,7 @@ const (
 	menuOpen        = 1
 	menuStartup     = 2
 	menuQuit        = 3
+	menuUpdates     = 4
 	runKey          = `Software\Microsoft\Windows\CurrentVersion\Run`
 )
 
@@ -153,6 +155,10 @@ func wndProc(hwnd, msg, wp, lp uintptr) uintptr {
 		tray.win.styleTitleBar() // follows a light/dark switch
 	}
 	switch msg {
+	case wmEndSession:
+		if wp != 0 && tray != nil { // Windows is shutting down and ends the app after this
+			tray.updates.leaving(true)
+		}
 	case wmClose:
 		if !quitting {
 			procShowWindow.Call(hwnd, 0) // SW_HIDE
@@ -192,12 +198,19 @@ func trayMenu(hwnd uintptr) {
 		procAppendMenu.Call(m, flags, id, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(text))))
 	}
 	add(0, menuOpen, "Open "+appID)
-	startup := uintptr(0)
-	if startupEnabled() {
-		startup = 0x8 // MF_CHECKED
+	check := func(on bool, id uintptr, text string) {
+		flags := uintptr(0)
+		if on {
+			flags = 0x8 // MF_CHECKED
+		}
+		add(flags, id, text)
 	}
-	add(startup, menuStartup, "Start with Windows")
-	add(0x800, 0, "") // separator
+	check(startupEnabled(), menuStartup, "Start with Windows")
+	if updatesItself(tray.demo) {
+		check(tray.updates.enabled(), menuUpdates, "Update automatically")
+	}
+	add(0x800, 0, "")               // separator
+	add(0x1, 0, "Version "+version) // MF_GRAYED
 	add(0, menuQuit, "Quit")
 	var pt struct{ X, Y int32 }
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
@@ -209,12 +222,21 @@ func trayMenu(hwnd uintptr) {
 		showWindow(hwnd)
 	case menuStartup:
 		setStartup(!startupEnabled())
+	case menuUpdates:
+		tray.updates.setEnabled(!tray.updates.enabled())
 	case menuQuit:
-		quitting = true
-		removeTray()
-		procPostMessage.Call(hwnd, wmClose, 0, 0)
+		closeForGood(hwnd)
 	}
 }
+
+// closeForGood ends the app, where closing the window only hides it.
+func closeForGood(hwnd uintptr) {
+	quitting = true
+	removeTray()
+	procPostMessage.Call(hwnd, wmClose, 0, 0)
+}
+
+func (a *App) quit() { a.win.wv.Dispatch(func() { closeForGood(a.win.hwnd) }) }
 
 func startupEnabled() bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)

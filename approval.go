@@ -43,6 +43,18 @@ type proposals struct {
 	m  map[string]*Proposal
 }
 
+// waiting is true while a card is open in the window.
+func (p *proposals) waiting() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, x := range p.m {
+		if x.Status == "pending" {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) apiPropose(w http.ResponseWriter, r *http.Request) {
 	var req sendReq
 	if err := readJSON(r, &req); err != nil {

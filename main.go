@@ -96,13 +96,19 @@ func main() {
 		runMCP(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "--version" { // also how an update is tried out, so it must touch nothing
+		fmt.Println(versionLine(version))
+		return
+	}
 	dataDir := appDataDir()
 	os.MkdirAll(dataDir, 0o755)
 	hwndFile := filepath.Join(dataDir, "window")
 
 	background, demo, openChat := false, false, ""
-	for _, arg := range os.Args[1:] {
+	for i, arg := range os.Args[1:] {
 		switch {
+		case arg == "--after" && i+2 < len(os.Args): // started by the copy that is closing
+			waitFor(os.Args[i+2])
 		case arg == "--background":
 			background = true
 		case arg == "--demo": // screenshots and talks: shows the data folder offline, changes nothing on the system
@@ -135,6 +141,22 @@ func main() {
 	}
 	if f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
 		log.SetOutput(f)
+	}
+
+	updates := newUpdater(dataDir)
+	updating := updatesItself(demo)
+	if updating {
+		exe, failing := updates.starting()
+		if exe == "" && failing && updates.rescue(30*time.Minute) {
+			exe = updates.exe
+		}
+		if exe != "" {
+			if err := startAgain(exe, os.Args[1:]...); err != nil {
+				logf("update: %v", err)
+			}
+			return
+		}
+		updates.watch()
 	}
 
 	ctx := context.Background()
@@ -172,6 +194,7 @@ func main() {
 	}
 
 	a := &App{
+		demo: demo, updates: updates,
 		ctx: ctx, container: container, retries: map[string]chan *events.MediaRetry{}, db: db, dataDir: dataDir, mediaDir: filepath.Join(dataDir, "media"),
 		hub: &Hub{subs: map[chan []byte]struct{}{}}, addr: ln.Addr().String(), token: newToken(), agentToken: newToken(),
 		state: "connecting", contacts: nil, lastToast: map[string]time.Time{}, histAsked: map[string]time.Time{},
@@ -197,6 +220,16 @@ func main() {
 		go a.start()
 		go a.pruneMedia()
 		go a.expireLoop()
+	}
+	if updating {
+		first := time.Minute
+		if demo {
+			first = time.Second
+		}
+		updates.tell(func(v string, byHand bool) {
+			a.hub.Send(map[string]any{"t": "update", "version": v, "by_hand": byHand})
+		})
+		go updates.loop(first)
 	}
 
 	// Without this Windows renders the window at 96 DPI and stretches it, which looks blurry on scaled screens.
@@ -242,6 +275,7 @@ func main() {
 	wv.Run()
 
 	removeTray()
+	updates.leaving(false)
 	a.cli.Disconnect()
 	os.Remove(hwndFile)
 }

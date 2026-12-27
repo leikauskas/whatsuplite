@@ -112,6 +112,9 @@ button:focus-visible, .chat:focus-visible { outline: 2px solid var(--accent); ou
 #mini .ms { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #mini button { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; padding: 0; }
 #mini button:hover { background: var(--hover); }
+#update { flex: none; margin: 6px 8px 8px; padding: 9px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+#update:hover { background: var(--accent); color: var(--on-accent); }
+#update:disabled { background: var(--accent-soft); color: var(--muted); }
 #mini .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); }
 
 #main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
@@ -444,6 +447,7 @@ body.claude #compose { padding-right: 56px; } /* room for Claude's button */
     <div id="tabs"><button data-f="all" class="on">All</button><button data-f="unread">Unread</button><button data-f="groups">Groups</button><button class="more" id="moretab"><span>More</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></div>
     <div id="list"></div>
     <div id="mini" hidden></div>
+    <button id="update" hidden></button>
   </aside>
   <main id="main">
     <section id="home"></section>
@@ -1277,8 +1281,13 @@ function videoMeta(file) {
   });
 }
 
+let uploading = 0;
 async function sendFiles(files) {
   if (!current) return;
+  uploading++;
+  try { await uploadAll(files); } finally { uploading--; }
+}
+async function uploadAll(files) {
   const chat = current.jid; // the user may switch chats while files upload
   const caption = input.value; input.value = ''; grow();
   const quote = reply?.id || ''; reply = null; renderReply();
@@ -2050,8 +2059,28 @@ function gotState(s) {
   claude.jid = s.claude || ''; claude.linked = !!s.agent; claude.cmd = s.connect || '';
   document.body.classList.toggle('claude', !!claude.jid);
   $('#orb').hidden = !claude.jid;
-  renderClaude(); renderHome(); showState(s);
+  renderClaude(); renderHome(); showState(s); paintUpdate(s.update, s.update_by_hand);
 }
+
+// ---- a new version is in place and opens next time; or this folder can't be written to, and the user fetches it
+function paintUpdate(v, byHand) {
+  const b = $('#update');
+  b.hidden = !v; b.dataset.by = byHand ? 'hand' : ''; b.disabled = false;
+  b.textContent = byHand ? 'Show the new version' : 'Restart to update';
+  b.title = !v ? '' : byHand ? `Version ${v} can't be put in place here. Copy it over the old one yourself.` : 'Version ' + v;
+}
+$('#update').onclick = async () => {
+  const b = $('#update'), was = b.textContent;
+  const no = text => { b.disabled = true; b.textContent = text[0].toUpperCase() + text.slice(1); setTimeout(() => { b.disabled = false; b.textContent = was; }, 3000); };
+  if (b.dataset.by) return post('/api/update-file', {}).catch(err => no(err.message));
+  if (pending.length) return no('send or remove the files first');
+  if (uploading) return no('still sending');
+  if (editing) return no('finish your edit first');
+  if (current) drafts.set(current.jid, input.value);
+  b.disabled = true; b.textContent = 'Restarting…';
+  try { await post('/api/restart', { chat: current?.jid || '', ask: $('#clq').value, drafts: Object.fromEntries([...drafts].filter(([, t]) => t.trim())) }); }
+  catch (err) { no(err.message); }
+};
 // Connecting the user's own Claude: one command to paste. The card says so when Claude first reaches the app.
 function openConnect(anchor) {
   if (anchor === menuClosedBy && performance.now() - menuClosedAt < 400) { menuClosedBy = null; return; }
@@ -2290,6 +2319,7 @@ function connectEvents() {
     const ev = JSON.parse(e.data);
     if (ev.t === 'state') showState(ev);
     else if (ev.t === 'chats') refreshChats();
+    else if (ev.t === 'update') paintUpdate(ev.version, ev.by_hand);
     else if (ev.t === 'typing') showTyping(ev);
     else if (ev.t === 'expired' && current && ev.chats.includes(current.jid)) openChat(current.jid);
     else if (ev.t === 'history' && ev.chat === current?.jid) gotHistory();
@@ -2315,9 +2345,12 @@ function connectEvents() {
 
 setTint(null);
 api('/api/state').then(gotState);
-loadChats().then(() => {
-  const o = new URLSearchParams(location.search).get('open'); // launched from a notification
-  if (o) openChat(o);
+loadChats().then(async () => {
+  const kept = await api('/api/drafts').catch(() => ({})); // half-written messages from before a restart
+  for (const [jid, text] of Object.entries(kept.drafts || {})) if (!drafts.has(jid)) drafts.set(jid, text);
+  if (kept.ask) $('#clq').value = kept.ask;
+  const o = new URLSearchParams(location.search).get('open') || kept.chat; // launched from a notification
+  if (o && !current) openChat(o);
 });
 connectEvents();
 </script>

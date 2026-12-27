@@ -43,6 +43,9 @@ type App struct {
 	claude     *claudeBridge
 	win        *Window
 	agentSeen  atomic.Bool // an agent has reached this app at least once
+	updates    *updater
+	sending    atomic.Int32 // requests that change something and aren't answered yet
+	demo       bool
 
 	mu       sync.Mutex
 	state    string
